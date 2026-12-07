@@ -730,7 +730,7 @@ void Folder::slotWatchedPathChanged(const QStringView &path, const ChangeReason 
         // an attribute change (pin state) that caused the notification
         bool spurious = false;
         if (record.isValid()
-            && !FileSystem::fileChanged(path.toString(), record._fileSize, record._modtime) && _vfs) {
+            && !FileSystem::fileChanged(path.toString(), record._fileSize, record._modtime, record._tagList) && _vfs) {
             spurious = true;
             if (auto pinState = _vfs->pinState(relativePath.toString())) {
                 qCDebug(lcFolder) << "PinState for" << relativePath << "is" << *pinState;

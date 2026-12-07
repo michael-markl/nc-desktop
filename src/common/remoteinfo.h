@@ -55,6 +55,8 @@ struct RemoteInfo
     QString livePhotoFile;
 
     FolderQuota folderQuota;
+
+    QByteArray tagList; // DAV property system-tags
 };
 
 }

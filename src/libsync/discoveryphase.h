@@ -65,6 +65,9 @@ struct LocalInfo
     bool isMetadataMissing = false;
     bool isPermissionsInvalid = false;
     bool isLocked = false;
+
+    QByteArray tagList;
+
     [[nodiscard]] bool isValid() const { return !name.isNull(); }
 };
 

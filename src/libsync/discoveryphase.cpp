@@ -9,6 +9,7 @@
 #include "common/utility.h"
 #include "configfile.h"
 #include "discovery.h"
+#include "filetags.h"
 #include "helpers.h"
 #include "progressdispatcher.h"
 #include "account.h"
@@ -418,6 +419,7 @@ void DiscoverySingleLocalDirectoryJob::run() {
             qCDebug(lcDiscovery) << "File" << absoluteLocalPath << "isLocked" << i.isLocked;
         }
 
+        i.tagList = dirent->tagList;
         results.push_back(i);
     }
     if (errno != 0) {

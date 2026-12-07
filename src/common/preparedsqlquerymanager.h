@@ -99,6 +99,8 @@ public:
         FolderUpdateInvalidEncryptionStatus,
         FileUpdateInvalidEncryptionStatus,
         HasFileIdQuery,
+        UpdateTagListQuery,
+        GetTagListQuery,
 
         PreparedQueryCount
     };

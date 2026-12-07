@@ -85,6 +85,7 @@ public:
         qint64 bytesAvailable = -1;
     };
     FolderQuota _folderQuota;
+    QByteArray _tagList;
 };
 
 QDebug& operator<<(QDebug &stream, const SyncJournalFileRecord::EncryptionStatus status);

@@ -48,7 +48,7 @@ Q_LOGGING_CATEGORY(lcDb, "nextcloud.sync.database", QtInfoMsg)
         "SELECT path, inode, modtime, type, md5, fileid, remotePerm, filesize," \
         "  ignoredChildrenRemote, contentchecksumtype.name || ':' || contentChecksum, e2eMangledName, isE2eEncrypted, e2eCertificateFingerprint, " \
         "  lock, lockOwnerDisplayName, lockOwnerId, lockType, lockOwnerEditor, lockTime, lockTimeout, lockToken, isShared, lastShareStateFetchedTimestmap, " \
-        "  sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable" \
+        "  sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable, tagList" \
         " FROM metadata" \
         "  LEFT JOIN checksumtype as contentchecksumtype ON metadata.contentChecksumTypeId == contentchecksumtype.id"
 
@@ -81,6 +81,7 @@ static void fillFileRecordFromGetQuery(SyncJournalFileRecord &rec, SqlQuery &que
     rec._livePhotoFile = query.stringValue(25);
     rec._folderQuota.bytesUsed = query.int64Value(26);
     rec._folderQuota.bytesAvailable = query.int64Value(27);
+    rec._tagList = query.baValue(28);
 }
 
 static QByteArray defaultJournalMode(const QString &dbPath)
@@ -939,6 +940,7 @@ bool SyncJournalDb::updateMetadataTableStructure()
         addColumn(quotaBytesUsed, bigInt, false, defaultCommand);
         addColumn(quotaBytesAvailable, bigInt, false, defaultCommand);
     }
+    addColumn(QStringLiteral("tagList"), QStringLiteral("TEXT"));
 
     return re;
 }
@@ -1074,7 +1076,8 @@ Result<void, QString> SyncJournalDb::setFileRecord(const SyncJournalFileRecord &
                  << "lastShareStateFetchedTimestamp:" << record._lastShareStateFetchedTimestamp
                  << "isLivePhoto" << record._isLivePhoto
                  << "livePhotoFile" << record._livePhotoFile
-                 << "folderQuota - bytesUsed:" << record._folderQuota.bytesUsed << "bytesAvailable:" << record._folderQuota.bytesAvailable;
+                 << "folderQuota - bytesUsed:" << record._folderQuota.bytesUsed << "bytesAvailable:" << record._folderQuota.bytesAvailable
+                 << "tagList:" << record._tagList;
 
     Q_ASSERT(!record.path().isEmpty());
 
@@ -1102,8 +1105,8 @@ Result<void, QString> SyncJournalDb::setFileRecord(const SyncJournalFileRecord &
     const auto query = _queryManager.get(PreparedSqlQueryManager::SetFileRecordQuery, QByteArrayLiteral("INSERT OR REPLACE INTO metadata "
                                                                                                         "(phash, pathlen, path, inode, uid, gid, mode, modtime, type, md5, fileid, remotePerm, filesize, ignoredChildrenRemote, "
                                                                                                         "contentChecksum, contentChecksumTypeId, e2eMangledName, isE2eEncrypted, e2eCertificateFingerprint, lock, lockType, lockOwnerDisplayName, lockOwnerId, "
-                                                                                                        "lockOwnerEditor, lockTime, lockTimeout, lockToken, isShared, lastShareStateFetchedTimestmap, sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable) "
-                                                                                                        "VALUES (?1 , ?2, ?3 , ?4 , ?5 , ?6 , ?7,  ?8 , ?9 , ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34);"),
+                                                                                                        "lockOwnerEditor, lockTime, lockTimeout, lockToken, isShared, lastShareStateFetchedTimestmap, sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable, tagList) "
+                                                                                                        "VALUES (?1 , ?2, ?3 , ?4 , ?5 , ?6 , ?7,  ?8 , ?9 , ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35);"),
         _db);
     if (!query) {
         qCWarning(lcDb) << "database error:" << query->error();
@@ -1144,6 +1147,7 @@ Result<void, QString> SyncJournalDb::setFileRecord(const SyncJournalFileRecord &
     query->bindValue(32, record._livePhotoFile);
     query->bindValue(33, record._folderQuota.bytesUsed);
     query->bindValue(34, record._folderQuota.bytesAvailable);
+    query->bindValue(35, record._tagList);
 
     if (!query->exec()) {
         qCWarning(lcDb) << "database error:" << query->error();
@@ -1722,6 +1726,58 @@ bool SyncJournalDb::ensureCorrectEncryptionStatus()
     }
 
     return true;
+}
+
+bool SyncJournalDb::updateMetadataTagList(const QString &filename,const QByteArray* tagList)
+{
+    QMutexLocker locker(&_mutex);
+
+    qCInfo(lcDb) << "Updating file tag list " << filename;
+
+    if (!checkConnect()) {
+        qCWarning(lcDb) << "Failed to connect database.";
+        return false;
+    }
+
+    const qint64 phash = getPHash(filename.toUtf8());
+
+    const auto query = _queryManager.get(PreparedSqlQueryManager::UpdateTagListQuery,
+                                         QByteArrayLiteral("UPDATE metadata"
+                                                           " SET tagList = ?2"
+                                                           " WHERE phash = ?1;"),
+                                          _db);
+    if (!query) {
+        return false;
+    }
+    query->bindValue(1, phash);
+    query->bindValue(2, *tagList);
+    return query->exec();
+}
+	
+QByteArray SyncJournalDb::tagList(const QString &file)
+{
+    QMutexLocker locker(&_mutex);
+    if (!checkConnect())
+        return QByteArray();
+
+    const qint64 phash = getPHash(file.toUtf8());
+
+    const auto query = _queryManager.get(PreparedSqlQueryManager::GetTagListQuery,
+                                         QByteArrayLiteral("SELECT tagList FROM metadata"
+                                                           " WHERE phash = ?1;"),
+                                         _db);
+    if (!query) {
+        return QByteArray();
+    }
+
+    query->bindValue(1, phash);
+    if (!query->exec())return QByteArray();
+
+    auto next = query->next();
+    if (!next.ok || !next.hasData)return QByteArray();
+
+    QByteArray result = query->baValue(0);
+    return result;
 }
 
 bool SyncJournalDb::updateFileRecordChecksum(const QString &filename,

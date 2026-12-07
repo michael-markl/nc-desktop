@@ -9,6 +9,7 @@
 #include "common/filesystembase.h"
 #include "common/syncjournaldb.h"
 #include "filesystem.h"
+#include "filetags.h"
 #include "syncfileitem.h"
 #include "progressdispatcher.h"
 #include <QDebug>
@@ -619,7 +620,21 @@ void ProcessDirectoryJob::processFile(PathTuple path,
                            << " | file lock: " << localFileIsLocked << "//" << serverFileIsLocked
                            << " | file lock type: " << localFileLockType << "//" << serverFileLockType
                            << " | live photo: " << dbEntry._isLivePhoto << "//" << serverEntry.isLivePhoto
-                           << " | metadata missing: /" << localEntry.isMetadataMissing << '/';
+                           << " | metadata missing: /" << localEntry.isMetadataMissing << '/'
+                           << " | tagList: " << dbEntry._tagList << "//" << localEntry.tagList << "//" << serverEntry.tagList;
+
+    if(localEntry.isValid()
+        && dbEntry.isValid()) {
+
+        // Tag synchronization
+        FileTagManager::syncTags(_discoveryData->_account,
+                                 _discoveryData->_statedb,
+                                 _discoveryData->_localDir,
+                                 path._original,
+                                 localEntry,
+                                 serverEntry,
+                                 dbEntry);
+    }
 
     if (_discoveryData->isRenamed(path._original)) {
         qCDebug(lcDisco) << "Ignoring renamed";
@@ -849,6 +864,7 @@ void ProcessDirectoryJob::processFileAnalyzeRemoteInfo(const SyncFileItemPtr &it
     item->_lockTime = serverEntry.lockTime;
     item->_lockTimeout = serverEntry.lockTimeout;
     item->_lockToken = serverEntry.lockToken;
+    item->_tagList = serverEntry.tagList;
 
     item->_isLivePhoto = serverEntry.isLivePhoto;
     item->_livePhotoFile = serverEntry.livePhotoFile;

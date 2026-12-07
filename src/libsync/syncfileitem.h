@@ -357,6 +357,7 @@ public:
     {
         return _file;
     }
+    QByteArray _tagList;
 };
 
 inline bool operator<(const SyncFileItemPtr &item1, const SyncFileItemPtr &item2)
