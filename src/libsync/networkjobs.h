@@ -280,10 +280,7 @@ public:
      *    e.g. "ns:with:colons:bar", which is "bar" in the "ns:with:colons" namespace
      */
     void setProperties(QMap<QByteArray, QByteArray> properties);
-    [[nodiscard]] QMap<QByteArray, QByteArray> propertiesToSet() const;
-
-    void removeProperties(QMap<QByteArray, QByteArray> properties);
-    [[nodiscard]] QMap<QByteArray, QByteArray> propertiesToRemove() const;
+    [[nodiscard]] QMap<QByteArray, QByteArray> properties() const;
 
 Q_SIGNALS:
     void success();
@@ -293,8 +290,7 @@ private Q_SLOTS:
     bool finished() override;
 
 private:
-    QMap<QByteArray, QByteArray> _setproperties;
-    QMap<QByteArray, QByteArray> _removeproperties;
+    QMap<QByteArray, QByteArray> _properties;
 };
 
 /**

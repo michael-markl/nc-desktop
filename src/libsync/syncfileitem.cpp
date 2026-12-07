@@ -10,7 +10,6 @@
 #include "common/utility.h"
 #include "helpers.h"
 #include "filesystem.h"
-#include "filetags.h"
 
 #include <QLoggingCategory>
 #include "csync/vio/csync_vio_local.h"
@@ -126,7 +125,6 @@ SyncJournalFileRecord SyncFileItem::toSyncJournalFileRecordWithInode(const QStri
     rec._livePhotoFile = _livePhotoFile;
     rec._folderQuota.bytesUsed = _folderQuota.bytesUsed;
     rec._folderQuota.bytesAvailable = _folderQuota.bytesAvailable;
-    rec._tagList = _tagList;
 
     // Update the inode if possible
     rec._inode = _inode;
@@ -172,7 +170,6 @@ SyncFileItemPtr SyncFileItem::fromSyncJournalFileRecord(const SyncJournalFileRec
     item->_livePhotoFile = rec._livePhotoFile;
     item->_folderQuota.bytesUsed = rec._folderQuota.bytesUsed;
     item->_folderQuota.bytesAvailable = rec._folderQuota.bytesAvailable;
-    item->_tagList = rec._tagList;
     return item;
 }
 
@@ -258,14 +255,6 @@ SyncFileItemPtr SyncFileItem::fromProperties(const QString &filePath, const QMap
     // direction and instruction are decided later
     item->_direction = SyncFileItem::None;
     item->_instruction = CSYNC_INSTRUCTION_NONE;
-
-    // Tags
-    if (properties.contains(QStringLiteral("tags"))) {
-        FileTagManager::fromPropertiesToTagList(item->_tagList,properties.value("tags"));
-    }
-    if (properties.contains(QStringLiteral("system-tags"))) {
-        FileTagManager::fromPropertiesToTagList(item->_tagList,properties.value("system-tags"));
-    }
 
     return item;
 }

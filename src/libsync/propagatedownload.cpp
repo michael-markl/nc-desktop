@@ -1238,6 +1238,10 @@ void PropagateDownloadFile::downloadFinished()
 #endif
         preserveGroupOwnership(_tmpFile.fileName(), existingFile);
 
+        if (propagator()->syncOptions()._syncFileTags && !FileTags::copyLocalTags(filename, _tmpFile.fileName())) {
+            qCWarning(lcPropagateDownload) << "Cannot keep the local tags of" << _item->_file;
+        }
+
         // Make the file a hydrated placeholder if possible
         const auto result = propagator()->syncOptions()._vfs->convertToPlaceholder(_tmpFile.fileName(), *_item, filename);
         if (!result) {
@@ -1414,10 +1418,6 @@ void PropagateDownloadFile::updateMetadata(bool isConflict)
     if (isLikelyFinishedQuickly() && duration > 5 * 1000) {
         qCWarning(lcPropagateDownload) << "WARNING: Unexpectedly slow connection, took" << duration << "msec for" << _item->_size - _resumeStart << "bytes for" << _item->_file;
     }
-
-    FileTagManager::restoreLocalFileTags(propagator()->_journal,
-                                         propagator()->localPath(),
-                                         _item->_file);
 }
 
 void PropagateDownloadFile::slotDownloadProgress(qint64 received, qint64)

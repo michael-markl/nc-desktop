@@ -57,6 +57,10 @@ set(libsync_SRCS
     filesystem.cpp
     filetags.h
     filetags.cpp
+    filetagreconciler.h
+    filetagreconciler.cpp
+    filetagsyncjob.h
+    filetagsyncjob.cpp
     helpers.cpp
     httplogger.h
     httplogger.cpp

@@ -236,6 +236,8 @@ public:
     bool isEncrypted = false;
     bool isLivePhoto = false;
     FolderQuota folderQuota;
+    QStringList tags; // oc:tags, only listed when the PROPFIND asks for tags
+    QStringList systemTags; // nc:system-tags, read-only for the client
 
     // Sorted by name to be able to compare trees
     QMap<QString, FileInfo> children;
@@ -288,7 +290,11 @@ class FakePropfindReply : public FakeReply
 public:
     QByteArray payload;
 
-    explicit FakePropfindReply(FileInfo &remoteRootFileInfo, QNetworkAccessManager::Operation op, const QNetworkRequest &request, QObject *parent);
+    explicit FakePropfindReply(FileInfo &remoteRootFileInfo,
+                               QNetworkAccessManager::Operation op,
+                               const QNetworkRequest &request,
+                               QObject *parent,
+                               bool includeTags = false);
     explicit FakePropfindReply(const QByteArray &replyContents, QNetworkAccessManager::Operation op, const QNetworkRequest &request, QObject *parent);
 
     Q_INVOKABLE void respond();
@@ -337,6 +343,30 @@ private:
     QByteArray _payload;
 
     QString _serverVersion;
+};
+
+/** Replaces `oc:tags` of a file and answers with a multi-status response. */
+class FakeProppatchReply : public FakeReply
+{
+    Q_OBJECT
+public:
+    FakeProppatchReply(FileInfo &remoteRootFileInfo,
+                       QNetworkAccessManager::Operation op,
+                       const QNetworkRequest &request,
+                       const QByteArray &body,
+                       QObject *parent);
+
+    Q_INVOKABLE void respond();
+
+    void abort() override
+    {
+    }
+    [[nodiscard]] qint64 bytesAvailable() const override;
+    qint64 readData(char *data, qint64 maxlen) override;
+
+private:
+    QByteArray _payload;
+    int _httpStatus = 207;
 };
 
 class FakeMkcolReply : public FakeReply

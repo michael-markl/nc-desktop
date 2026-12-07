@@ -1,0 +1,479 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "filetagreconciler.h"
+#include "filetags.h"
+
+#include <QFile>
+#include <QSet>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+#include <sys/xattr.h>
+#endif
+
+#ifdef Q_OS_MACOS
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+
+using namespace OCC;
+using namespace Qt::StringLiterals;
+
+namespace
+{
+
+using Plan = FileTagReconciler::Plan;
+using Input = FileTagReconciler::Input;
+using RemoteTags = FileTagReconciler::RemoteTags;
+using OptionalTags = std::optional<QStringList>;
+
+bool storableEverywhere(const QString &)
+{
+    return true;
+}
+
+Plan planFor(const OptionalTags &base,
+             const QStringList &local,
+             const QStringList &privateTags,
+             const QStringList &systemTags = {},
+             const FileTagReconciler::StorablePredicate &isStorable = storableEverywhere,
+             bool contentTransferred = false)
+{
+    return FileTagReconciler::plan(Input{base, local, RemoteTags{privateTags, systemTags}, contentTransferred}, isStorable);
+}
+
+// Tags the local file has after applying @p plan to @p local.
+QStringList localAfter(const Plan &plan, const QStringList &local)
+{
+    return plan.newLocalTags ? *plan.newLocalTags : FileTags::normalized(local);
+}
+
+// Tags the server has after applying @p plan.
+QStringList remoteAfter(const Plan &plan, const QStringList &privateTags, const QStringList &systemTags)
+{
+    return FileTags::normalized((plan.newPrivateTags ? *plan.newPrivateTags : privateTags) + systemTags);
+}
+
+#ifdef Q_OS_MACOS
+QByteArray encodeMacEntries(const QStringList &entries)
+{
+    auto array = CFArrayCreateMutable(kCFAllocatorDefault, entries.size(), &kCFTypeArrayCallBacks);
+    for (const auto &entry : entries) {
+        const auto string = entry.toCFString();
+        CFArrayAppendValue(array, string);
+        CFRelease(string);
+    }
+    const auto data = CFPropertyListCreateData(kCFAllocatorDefault, array, kCFPropertyListBinaryFormat_v1_0, 0, nullptr);
+    const auto result = QByteArray(reinterpret_cast<const char *>(CFDataGetBytePtr(data)), CFDataGetLength(data));
+    CFRelease(data);
+    CFRelease(array);
+    return result;
+}
+
+QStringList decodeMacEntries(const QByteArray &bytes)
+{
+    const auto data = CFDataCreate(kCFAllocatorDefault, reinterpret_cast<const UInt8 *>(bytes.constData()), bytes.size());
+    const auto array = static_cast<CFArrayRef>(CFPropertyListCreateWithData(kCFAllocatorDefault, data, kCFPropertyListImmutable, nullptr, nullptr));
+    auto result = QStringList{};
+    for (auto index = CFIndex{0}; index < CFArrayGetCount(array); ++index) {
+        result.append(QString::fromCFString(static_cast<CFStringRef>(CFArrayGetValueAtIndex(array, index))));
+    }
+    CFRelease(array);
+    CFRelease(data);
+    return result;
+}
+
+constexpr auto macTagAttribute = "com.apple.metadata:_kMDItemUserTags";
+#endif
+
+}
+
+class TestFileTags : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void testNormalized()
+    {
+        QCOMPARE(FileTags::normalized({u"b"_s, u"a"_s, QString{}, u"b"_s, u"B"_s}), (QStringList{u"B"_s, u"a"_s, u"b"_s}));
+    }
+
+    void testXdgFormat()
+    {
+        QCOMPARE(FileTags::parseXdgTags("red,project"), (QStringList{u"project"_s, u"red"_s}));
+        QCOMPARE(FileTags::parseXdgTags(" red , ,project,red\0"_ba), (QStringList{u"project"_s, u"red"_s}));
+        QCOMPARE(FileTags::parseXdgTags(""), QStringList{});
+        QCOMPARE(FileTags::parseXdgTags("\xc3\xa4rger"), QStringList{u"ärger"_s});
+        QCOMPARE(FileTags::formatXdgTags({u"project"_s, u"red"_s}), "project,red"_ba);
+        QCOMPARE(FileTags::parseXdgTags(FileTags::formatXdgTags({u"a b"_s, u"c&d"_s})), (QStringList{u"a b"_s, u"c&d"_s}));
+    }
+
+    void testStorability()
+    {
+        QVERIFY(FileTags::isStorableAsXdgTag(u"a b"_s));
+        QVERIFY(!FileTags::isStorableAsXdgTag(u"a,b"_s));
+        QVERIFY(!FileTags::isStorableAsXdgTag(u" a"_s));
+        QVERIFY(!FileTags::isStorableAsXdgTag(u"a\nb"_s));
+        QVERIFY(!FileTags::isStorableAsXdgTag(QString{}));
+
+        QVERIFY(FileTags::isStorableAsMacTag(u"a,b"_s));
+        QVERIFY(FileTags::isStorableAsMacTag(u" a"_s));
+        QVERIFY(!FileTags::isStorableAsMacTag(u"a\nb"_s));
+        QVERIFY(!FileTags::isStorableAsMacTag(QString{}));
+    }
+
+    void testMacEntryNames()
+    {
+        QCOMPARE(FileTags::tagNameFromMacEntry(u"Work"_s), u"Work"_s);
+        QCOMPARE(FileTags::tagNameFromMacEntry(u"Work\n4"_s), u"Work"_s);
+        QCOMPARE(FileTags::tagNameFromMacEntry(u"\n4"_s), QString{});
+    }
+
+    void testMergeMacTagEntriesKeepsColors()
+    {
+        const auto existing = QStringList{u"Red\n6"_s, u"Work"_s, u"Project\n4"_s};
+
+        // Unchanged tags keep their entries byte for byte and in order.
+        QCOMPARE(FileTags::mergeMacTagEntries(existing, {u"Project"_s, u"Red"_s, u"Work"_s}), existing);
+
+        // A removed tag disappears, the others keep their color, new tags are appended without one.
+        QCOMPARE(FileTags::mergeMacTagEntries(existing, {u"New"_s, u"Project"_s, u"Red"_s}), (QStringList{u"Red\n6"_s, u"Project\n4"_s, u"New"_s}));
+
+        QCOMPARE(FileTags::mergeMacTagEntries(existing, {}), QStringList{});
+        QCOMPARE(FileTags::mergeMacTagEntries({}, {u"A"_s, u"B"_s}), (QStringList{u"A"_s, u"B"_s}));
+
+        // Duplicate entries for one name collapse into the first.
+        QCOMPARE(FileTags::mergeMacTagEntries({u"Red\n6"_s, u"Red\n2"_s}, {u"Red"_s}), QStringList{u"Red\n6"_s});
+    }
+
+    void testNeedsReconcile()
+    {
+        const auto t = QStringList{u"t"_s};
+        const auto none = QStringList{};
+        const auto unknown = OptionalTags{};
+
+        QVERIFY(!FileTagReconciler::needsReconcile(unknown, unknown, unknown, storableEverywhere));
+        QVERIFY(!FileTagReconciler::needsReconcile(unknown, none, none, storableEverywhere));
+        QVERIFY(FileTagReconciler::needsReconcile(unknown, t, unknown, storableEverywhere));
+        QVERIFY(FileTagReconciler::needsReconcile(unknown, unknown, t, storableEverywhere));
+
+        QVERIFY(!FileTagReconciler::needsReconcile(t, t, t, storableEverywhere));
+        QVERIFY(!FileTagReconciler::needsReconcile(t, t, unknown, storableEverywhere));
+        QVERIFY(!FileTagReconciler::needsReconcile(none, none, none, storableEverywhere));
+        QVERIFY(FileTagReconciler::needsReconcile(t, none, unknown, storableEverywhere));
+        QVERIFY(FileTagReconciler::needsReconcile(t, unknown, none, storableEverywhere));
+        QVERIFY(FileTagReconciler::needsReconcile(none, t, t, storableEverywhere));
+
+        // A remote tag the local side cannot store is not a local difference.
+        const auto comma = QStringList{u"a,b"_s};
+        QVERIFY(!FileTagReconciler::needsReconcile(comma, none, comma, FileTags::isStorableAsXdgTag));
+
+        // Tags the client cannot manage are ignored.
+        QVERIFY(!FileTagReconciler::needsReconcile(none, none, QStringList{u"a\nb"_s}, storableEverywhere));
+    }
+
+    void testPlanTable_data()
+    {
+        QTest::addColumn<bool>("inLocal");
+        QTest::addColumn<bool>("inRemote");
+        QTest::addColumn<bool>("inBase");
+        QTest::addColumn<bool>("kept");
+
+        QTest::newRow("absent everywhere") << false << false << false << false;
+        QTest::newRow("present everywhere") << true << true << true << true;
+        QTest::newRow("added on both sides") << true << true << false << true;
+        QTest::newRow("added locally") << true << false << false << true;
+        QTest::newRow("added remotely") << false << true << false << true;
+        QTest::newRow("removed on both sides") << false << false << true << false;
+        QTest::newRow("removed locally") << false << true << true << false;
+        QTest::newRow("removed remotely") << true << false << true << false;
+    }
+
+    void testPlanTable()
+    {
+        QFETCH(bool, inLocal);
+        QFETCH(bool, inRemote);
+        QFETCH(bool, inBase);
+        QFETCH(bool, kept);
+
+        const auto other = u"other"_s;
+        const auto tag = u"t"_s;
+        auto local = QStringList{other};
+        auto remote = QStringList{other};
+        auto base = QStringList{other};
+        if (inLocal) {
+            local.append(tag);
+        }
+        if (inRemote) {
+            remote.append(tag);
+        }
+        if (inBase) {
+            base.append(tag);
+        }
+
+        const auto plan = planFor(FileTags::normalized(base), FileTags::normalized(local), FileTags::normalized(remote));
+        const auto expected = kept ? QStringList{u"other"_s, u"t"_s} : QStringList{u"other"_s};
+        QCOMPARE(plan.result, expected);
+        QCOMPARE(localAfter(plan, local), expected);
+        QCOMPARE(remoteAfter(plan, remote, {}), expected);
+        QCOMPARE(plan.newLocalTags.has_value(), inLocal != kept);
+        QCOMPARE(plan.newPrivateTags.has_value(), inRemote != kept);
+    }
+
+    void testUnknownBaseNeverRemoves()
+    {
+        const auto plan = planFor({}, {u"local"_s, u"both"_s}, {u"remote"_s, u"both"_s});
+        const auto expected = QStringList{u"both"_s, u"local"_s, u"remote"_s};
+        QCOMPARE(plan.result, expected);
+        QCOMPARE(plan.newLocalTags, OptionalTags(expected));
+        QCOMPARE(plan.newPrivateTags, OptionalTags(expected));
+    }
+
+    void testNothingToDo()
+    {
+        const auto tags = QStringList{u"a"_s, u"b"_s};
+        const auto plan = planFor(tags, tags, tags);
+        QCOMPARE(plan.result, tags);
+        QVERIFY(!plan.newLocalTags);
+        QVERIFY(!plan.newPrivateTags);
+    }
+
+    void testSystemTagsAreNeverRemovedOrDuplicated()
+    {
+        // Added locally next to a system tag: only the new tag goes to the private tags.
+        auto plan = planFor(QStringList{u"sys"_s}, {u"mine"_s, u"sys"_s}, {}, {u"sys"_s});
+        QCOMPARE(plan.newPrivateTags, OptionalTags(QStringList{u"mine"_s}));
+        QVERIFY(!plan.newLocalTags);
+
+        // A system tag removed locally comes back locally, and the server is not asked to change.
+        plan = planFor(QStringList{u"sys"_s}, {}, {}, {u"sys"_s});
+        QCOMPARE(plan.result, QStringList{u"sys"_s});
+        QCOMPARE(plan.newLocalTags, OptionalTags(QStringList{u"sys"_s}));
+        QVERIFY(!plan.newPrivateTags);
+
+        // A remote system tag is added locally, not to the private tags.
+        plan = planFor({}, {}, {}, {u"sys"_s});
+        QCOMPARE(plan.newLocalTags, OptionalTags(QStringList{u"sys"_s}));
+        QVERIFY(!plan.newPrivateTags);
+
+        // A tag that is both private and system stays private while it is wanted.
+        plan = planFor(QStringList{u"dup"_s}, {u"dup"_s}, {u"dup"_s}, {u"dup"_s});
+        QVERIFY(!plan.newPrivateTags);
+    }
+
+    void testUnmanageableTagsArePreserved()
+    {
+        // A private tag with a line break cannot be compared, but must be sent back unchanged.
+        const auto odd = u"line\nbreak"_s;
+        auto plan = planFor(QStringList{u"a"_s}, {u"b"_s}, {odd, u"a"_s});
+        QCOMPARE(plan.newPrivateTags, OptionalTags(FileTags::normalized({odd, u"b"_s})));
+
+        // A local tag the platform cannot store is kept on the local file.
+        plan = planFor(QStringList{}, {u"x,y"_s, u"a"_s}, {u"b"_s}, {}, FileTags::isStorableAsXdgTag);
+        QCOMPARE(plan.newLocalTags, OptionalTags(FileTags::normalized({u"x,y"_s, u"a"_s, u"b"_s})));
+        QCOMPARE(plan.newPrivateTags, OptionalTags(FileTags::normalized({u"a"_s, u"b"_s})));
+    }
+
+    void testTagsNotStorableLocally()
+    {
+        const auto comma = u"one,two"_s;
+
+        // Never written locally and never treated as a local removal.
+        auto plan = planFor(QStringList{comma}, {}, {comma}, {}, FileTags::isStorableAsXdgTag);
+        QCOMPARE(plan.result, QStringList{comma});
+        QVERIFY(!plan.newLocalTags);
+        QVERIFY(!plan.newPrivateTags);
+
+        plan = planFor({}, {u"a"_s}, {comma}, {}, FileTags::isStorableAsXdgTag);
+        QVERIFY(!plan.newLocalTags);
+        QCOMPARE(plan.newPrivateTags, OptionalTags(FileTags::normalized({u"a"_s, comma})));
+
+        // Removed remotely: it simply disappears from the result.
+        plan = planFor(QStringList{comma}, {}, {}, {}, FileTags::isStorableAsXdgTag);
+        QCOMPARE(plan.result, QStringList{});
+        QVERIFY(!plan.newLocalTags);
+        QVERIFY(!plan.newPrivateTags);
+    }
+
+    void testLostTagsGuard()
+    {
+        const auto tags = QStringList{u"a"_s, u"b"_s};
+
+        // Content transferred and every local tag gone: restore instead of removing remotely.
+        auto plan = planFor(tags, {}, tags, {}, storableEverywhere, true);
+        QCOMPARE(plan.result, tags);
+        QCOMPARE(plan.newLocalTags, OptionalTags(tags));
+        QVERIFY(!plan.newPrivateTags);
+
+        // Without a transfer, removing all tags is a deliberate change.
+        plan = planFor(tags, {}, tags, {}, storableEverywhere, false);
+        QCOMPARE(plan.result, QStringList{});
+        QCOMPARE(plan.newPrivateTags, OptionalTags(QStringList{}));
+
+        // Removing only some tags while editing is still propagated.
+        plan = planFor(tags, {u"a"_s}, tags, {}, storableEverywhere, true);
+        QCOMPARE(plan.result, QStringList{u"a"_s});
+        QCOMPARE(plan.newPrivateTags, OptionalTags(QStringList{u"a"_s}));
+    }
+
+    void testUpdatedBase()
+    {
+        const auto a = u"a"_s;
+        const auto b = u"b"_s;
+
+        QCOMPARE(FileTagReconciler::updatedBase(QStringList{}, {a, b}, {a, b}, storableEverywhere), (QStringList{a, b}));
+        QCOMPARE(FileTagReconciler::updatedBase(std::nullopt, {a, b}, {a}, storableEverywhere), QStringList{a});
+
+        // A side that still differs keeps the old entry.
+        QCOMPARE(FileTagReconciler::updatedBase(QStringList{b}, {a}, {a, b}, storableEverywhere), (QStringList{a, b}));
+        QCOMPARE(FileTagReconciler::updatedBase(QStringList{}, {a}, {a, b}, storableEverywhere), QStringList{a});
+
+        // A remote tag the local side cannot store counts as present on both sides.
+        QCOMPARE(FileTagReconciler::updatedBase(QStringList{}, {a}, {a, u"x,y"_s}, FileTags::isStorableAsXdgTag), FileTags::normalized({a, u"x,y"_s}));
+    }
+
+    // Checks the safety invariants for every combination of two tags in local, remote and base.
+    void testInvariantsExhaustively()
+    {
+        const auto universe = QStringList{u"a"_s, u"b"_s};
+        const auto subsets = QList<QStringList>{{}, {u"a"_s}, {u"b"_s}, {u"a"_s, u"b"_s}};
+        auto bases = QList<OptionalTags>{std::nullopt};
+        for (const auto &subset : subsets) {
+            bases.append(subset);
+        }
+
+        for (const auto &base : bases) {
+            for (const auto &local : subsets) {
+                for (const auto &remote : subsets) {
+                    const auto plan = planFor(base, local, remote);
+                    const auto newLocal = localAfter(plan, local);
+                    const auto newRemote = remoteAfter(plan, remote, {});
+                    QCOMPARE(newLocal, plan.result);
+                    QCOMPARE(newRemote, plan.result);
+
+                    for (const auto &tag : universe) {
+                        const auto removed = (local.contains(tag) || remote.contains(tag)) && !plan.result.contains(tag);
+                        if (removed) {
+                            QVERIFY2(base && base->contains(tag), "removed without a base entry");
+                            QVERIFY2(local.contains(tag) != remote.contains(tag), "removed although both sides have it");
+                        }
+                        if (!base) {
+                            QVERIFY(!removed);
+                        }
+                    }
+
+                    // Applying the plan reaches a fixed point.
+                    const auto newBase = FileTagReconciler::updatedBase(base, newLocal, newRemote, storableEverywhere);
+                    QCOMPARE(newBase, plan.result);
+                    QVERIFY(!FileTagReconciler::needsReconcile(newBase, newLocal, newRemote, storableEverywhere));
+                }
+            }
+        }
+    }
+
+    void testLocalTagsOnDisk()
+    {
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath(u"file.txt"_s);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("content");
+        file.close();
+
+        const auto initial = FileTags::readLocalTags(path);
+        if (!initial || !FileTags::writeLocalTags(path, {u"probe"_s})) {
+            QSKIP("The temporary directory does not support user extended attributes");
+        }
+        QCOMPARE(*initial, QStringList{});
+
+        QVERIFY(FileTags::writeLocalTags(path, {u"red"_s, u"project"_s, u"ärger"_s}));
+        QCOMPARE(FileTags::readLocalTags(path), OptionalTags(FileTags::normalized({u"red"_s, u"project"_s, u"ärger"_s})));
+
+        const auto copy = dir.filePath(u"copy.txt"_s);
+        QVERIFY(QFile::copy(path, copy));
+        QVERIFY(FileTags::writeLocalTags(copy, {}));
+        QVERIFY(FileTags::copyLocalTags(path, copy));
+        QCOMPARE(FileTags::readLocalTags(copy), FileTags::readLocalTags(path));
+
+        // Removing all tags removes the attribute; a missing attribute reads as no tags.
+        QVERIFY(FileTags::writeLocalTags(path, {}));
+        QCOMPARE(FileTags::readLocalTags(path), OptionalTags(QStringList{}));
+        QVERIFY(FileTags::writeLocalTags(path, {}));
+
+        // Copying from a file without tags leaves the target alone.
+        QVERIFY(FileTags::copyLocalTags(path, copy));
+        QVERIFY(!FileTags::readLocalTags(copy)->isEmpty());
+
+        // A missing file cannot be read, which is different from having no tags.
+        QCOMPARE(FileTags::readLocalTags(dir.filePath(u"missing"_s)), OptionalTags{});
+#else
+        QCOMPARE(FileTags::readLocalTags(QDir::tempPath()), OptionalTags{});
+        QSKIP("No local tag storage on this platform");
+#endif
+    }
+
+    void testLinuxAttributeFormat()
+    {
+#ifdef Q_OS_LINUX
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"file.txt"_s);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+
+        const auto encodedPath = QFile::encodeName(path);
+        const auto value = " red, project ,,"_ba;
+        if (setxattr(encodedPath.constData(), "user.xdg.tags", value.constData(), value.size(), 0) != 0) {
+            QSKIP("The temporary directory does not support user extended attributes");
+        }
+        QCOMPARE(FileTags::readLocalTags(path), OptionalTags(QStringList{u"project"_s, u"red"_s}));
+
+        QVERIFY(FileTags::writeLocalTags(path, {u"red"_s, u"blue"_s}));
+        char buffer[64] = {};
+        const auto size = getxattr(encodedPath.constData(), "user.xdg.tags", buffer, sizeof(buffer));
+        QCOMPARE(QByteArray(buffer, static_cast<int>(size)), "blue,red"_ba);
+#else
+        QSKIP("Linux only");
+#endif
+    }
+
+    void testMacColorsArePreserved()
+    {
+#ifdef Q_OS_MACOS
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"file.txt"_s);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+
+        const auto encodedPath = QFile::encodeName(path);
+        const auto value = encodeMacEntries({u"Red\n6"_s, u"Work"_s, u"Project\n4"_s});
+        QCOMPARE(setxattr(encodedPath.constData(), macTagAttribute, value.constData(), value.size(), 0, 0), 0);
+        QCOMPARE(FileTags::readLocalTags(path), OptionalTags(QStringList{u"Project"_s, u"Red"_s, u"Work"_s}));
+
+        QVERIFY(FileTags::writeLocalTags(path, {u"Red"_s, u"Project"_s, u"New"_s}));
+
+        const auto size = getxattr(encodedPath.constData(), macTagAttribute, nullptr, 0, 0, 0);
+        QVERIFY(size > 0);
+        auto written = QByteArray(size, Qt::Uninitialized);
+        QCOMPARE(getxattr(encodedPath.constData(), macTagAttribute, written.data(), written.size(), 0, 0), size);
+        QCOMPARE(decodeMacEntries(written), (QStringList{u"Red\n6"_s, u"Project\n4"_s, u"New"_s}));
+
+        // Content that is not an array of strings is never overwritten.
+        const auto foreign = "not a property list"_ba;
+        QCOMPARE(setxattr(encodedPath.constData(), macTagAttribute, foreign.constData(), foreign.size(), 0, 0), 0);
+        QCOMPARE(FileTags::readLocalTags(path), OptionalTags{});
+        QVERIFY(!FileTags::writeLocalTags(path, {u"Red"_s}));
+#else
+        QSKIP("macOS only");
+#endif
+    }
+};
+
+QTEST_GUILESS_MAIN(TestFileTags)
+#include "testfiletags.moc"

@@ -9,6 +9,7 @@
 #include <cstdint>
 
 #include <QMutex>
+#include <QPointer>
 #include <QThread>
 #include <QString>
 #include <QSet>
@@ -297,6 +298,8 @@ private:
     // Removes stale and adds missing conflict records after sync
     void caseClashConflictRecordMaintenance();
 
+    void finishPropagation(OCC::SyncFileItem::Status status);
+
     // cleanup and emit the finished signal
     void finalize(bool success);
 
@@ -333,6 +336,7 @@ private:
     bool _rootFileIdReceived = false;
     SyncJournalDb *_journal;
     std::unique_ptr<DiscoveryPhase> _discoveryPhase;
+    QPointer<FileTagSyncJob> _fileTagSyncJob;
     QSharedPointer<OwncloudPropagator> _propagator;
 
     QSet<QString> _bulkUploadBlackList;

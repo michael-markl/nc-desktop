@@ -163,6 +163,9 @@ private:
      */
     void processFile(PathTuple, const LocalInfo &, const RemoteInfo &, const SyncJournalFileRecord &);
 
+    /** Remember the item for FileTagSyncJob if its known tags differ from its tag base. */
+    void queueFileTagSync(const PathTuple &path, const LocalInfo &localEntry, const RemoteInfo &serverEntry, const SyncJournalFileRecord &dbEntry);
+
     void postProcessServerNew(const SyncFileItemPtr &item,
                               PathTuple &path,
                               const LocalInfo &localEntry,

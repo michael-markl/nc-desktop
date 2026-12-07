@@ -5,6 +5,7 @@
  */
 
 #include "config.h"
+#include "configfile.h"
 
 #include "folder.h"
 #include "folderwatcher.h"
@@ -21,6 +22,7 @@ namespace OCC {
 FolderWatcherPrivate::FolderWatcherPrivate(FolderWatcher *p, const QString &path)
     : _parent(p)
     , _folder(path)
+    , _watchTagChanges(ConfigFile().syncFileTags())
 {
     this->startWatching();
 }
@@ -64,9 +66,10 @@ static void callback(
         | kFSEventStreamEventFlagItemInodeMetaMod // for mtime change
         | kFSEventStreamEventFlagItemRenamed // also coming for moves to trash in finder
         | kFSEventStreamEventFlagItemModified // for content change
-        | kFSEventStreamEventFlagItemCloned // for cloned items (since 10.13)
-        | kFSEventStreamEventFlagItemXattrMod; // for tags change (which are stored as xattr)
-        //We ignore other flags, e.g. for owner change etc.
+        | kFSEventStreamEventFlagItemCloned; // for cloned items (since 10.13)
+    // Finder tags are an extended attribute; other xattr, owner or label changes are ignored.
+    const auto watcher = reinterpret_cast<FolderWatcherPrivate *>(clientCallBackInfo);
+    const auto interestingFlags = watcher->watchesTagChanges() ? c_interestingFlags | kFSEventStreamEventFlagItemXattrMod : c_interestingFlags;
 
     QStringList paths;
     CFArrayRef eventPaths = (CFArrayRef)eventPathsVoid;
@@ -79,7 +82,7 @@ static void callback(
         CFStringGetCharacters(path, CFRangeMake(0, pathLength), reinterpret_cast<UniChar *>(qstring.data()));
         QString fn = qstring.normalized(QString::NormalizationForm_C);
 
-        if (!(eventFlags[i] & c_interestingFlags)) {
+        if (!(eventFlags[i] & interestingFlags)) {
             qCDebug(lcFolderWatcher) << "Ignoring non-content changes for" << fn << eventFlags[i];
             continue;
         }
@@ -87,7 +90,7 @@ static void callback(
         paths.append(fn);
     }
 
-    reinterpret_cast<FolderWatcherPrivate *>(clientCallBackInfo)->doNotifyParent(paths);
+    watcher->doNotifyParent(paths);
 }
 
 void FolderWatcherPrivate::startWatching()
@@ -105,7 +108,7 @@ void FolderWatcherPrivate::startWatching()
         pathsToWatch,
         kFSEventStreamEventIdSinceNow,
         0, // latency
-        kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagIgnoreSelf | kFSEventStreamEventFlagItemXattrMod);
+        kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagIgnoreSelf);
 
     CFRelease(pathsToWatch);
     CFRelease(folderCF);
@@ -134,6 +137,11 @@ void FolderWatcherPrivate::doNotifyParent(const QStringList &paths)
 {
     const QStringList totalPaths = addCoalescedPaths(paths);
     _parent->changeDetected(totalPaths);
+}
+
+bool FolderWatcherPrivate::watchesTagChanges() const
+{
+    return _watchTagChanges;
 }
 
 void FolderWatcherPrivate::notifyAll()

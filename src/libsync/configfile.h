@@ -178,6 +178,9 @@ public:
     [[nodiscard]] bool moveToTrash() const;
     void setMoveToTrash(bool);
 
+    /** If tags of files should be synchronized with the local filesystem, see doc/file-tag-synchronization.md */
+    [[nodiscard]] bool syncFileTags() const;
+
     [[nodiscard]] bool showMainDialogAsNormalWindow() const;
 
     static bool setConfDir(const QString &value);
@@ -367,6 +370,7 @@ public:
     static constexpr char notifyExistingFoldersOverLimitC[] = "notifyExistingFoldersOverLimit";
     static constexpr char stopSyncingExistingFoldersOverLimitC[] = "stopSyncingExistingFoldersOverLimit";
     static constexpr char moveToTrashC[] = "moveToTrash";
+    static constexpr char syncFileTagsC[] = "syncFileTags";
     static constexpr char updateChannelC[] = "updateChannel";
     static constexpr char autoUpdateCheckC[] = "autoUpdateCheck";
     static constexpr char skipUpdateCheckC[] = "skipUpdateCheck";

@@ -387,8 +387,12 @@ FileInfo *FileInfo::findInvalidatingEtags(PathComponents pathComponents)
     return find(std::move(pathComponents), EtagsAction::Invalidate);
 }
 
-FakePropfindReply::FakePropfindReply(FileInfo &remoteRootFileInfo, QNetworkAccessManager::Operation op, const QNetworkRequest &request, QObject *parent)
-    : FakeReply { parent }
+FakePropfindReply::FakePropfindReply(FileInfo &remoteRootFileInfo,
+                                     QNetworkAccessManager::Operation op,
+                                     const QNetworkRequest &request,
+                                     QObject *parent,
+                                     bool includeTags)
+    : FakeReply{parent}
 {
     setRequest(request);
     setUrl(request.url());
@@ -475,6 +479,22 @@ FakePropfindReply::FakePropfindReply(FileInfo &remoteRootFileInfo, QNetworkAcces
         }
         xml.writeTextElement(ncUri, QStringLiteral("is-encrypted"), fileInfo.isEncrypted ? QString::number(1) : QString::number(0));
         xml.writeTextElement(ncUri, QStringLiteral("metadata-files-live-photo"), fileInfo.isLivePhoto ? QString::number(1) : QString::number(0));
+        if (includeTags) {
+            xml.writeStartElement(ocUri, u"tags"_s);
+            for (const auto &tag : fileInfo.tags) {
+                xml.writeTextElement(ocUri, u"tag"_s, tag);
+            }
+            xml.writeEndElement(); // tags
+            xml.writeStartElement(ncUri, u"system-tags"_s);
+            for (const auto &tag : fileInfo.systemTags) {
+                xml.writeStartElement(ncUri, u"system-tag"_s);
+                xml.writeAttribute(ocUri, u"user-visible"_s, u"true"_s);
+                xml.writeAttribute(ocUri, u"user-assignable"_s, u"false"_s);
+                xml.writeCharacters(tag);
+                xml.writeEndElement(); // system-tag
+            }
+            xml.writeEndElement(); // system-tags
+        }
         buffer.write(fileInfo.extraDavProperties);
         xml.writeEndElement(); // prop
         xml.writeTextElement(davUri, QStringLiteral("status"), QStringLiteral("HTTP/1.1 200 OK"));
@@ -483,8 +503,12 @@ FakePropfindReply::FakePropfindReply(FileInfo &remoteRootFileInfo, QNetworkAcces
     };
 
     writeFileResponse(*fileInfo);
-    Q_FOREACH (const FileInfo &childFileInfo, fileInfo->children)
-        writeFileResponse(childFileInfo);
+    // Other callers rely on children being listed whatever the depth.
+    if (!includeTags || request.rawHeader("Depth") != "0") {
+        Q_FOREACH (const FileInfo &childFileInfo, fileInfo->children) {
+            writeFileResponse(childFileInfo);
+        }
+    }
     xml.writeEndElement(); // multistatus
     xml.writeEndDocument();
 
@@ -738,6 +762,79 @@ qint64 FakePutMultiFileReply::readData(char *data, qint64 maxlen)
     qint64 len = std::min(qint64 { _payload.size() }, maxlen);
     std::copy(_payload.cbegin(), _payload.cbegin() + len, data);
     _payload.remove(0, static_cast<int>(len));
+    return len;
+}
+
+FakeProppatchReply::FakeProppatchReply(FileInfo &remoteRootFileInfo,
+                                       QNetworkAccessManager::Operation op,
+                                       const QNetworkRequest &request,
+                                       const QByteArray &body,
+                                       QObject *parent)
+    : FakeReply{parent}
+{
+    setRequest(request);
+    setUrl(request.url());
+    setOperation(op);
+    open(QIODevice::ReadOnly);
+
+    const auto fileName = getFilePathFromUrl(request.url());
+    auto fileInfo = remoteRootFileInfo.find(fileName);
+    if (!fileInfo) {
+        _httpStatus = 404;
+        QMetaObject::invokeMethod(this, "respond", Qt::QueuedConnection);
+        return;
+    }
+
+    const auto ocUri = u"http://owncloud.org/ns"_s;
+    auto tags = QStringList{};
+    auto inTags = false;
+    QXmlStreamReader reader(body);
+    while (!reader.atEnd()) {
+        const auto type = reader.readNext();
+        if (type == QXmlStreamReader::StartElement && reader.namespaceUri() == ocUri && reader.name() == "tags"_L1) {
+            inTags = true;
+        } else if (type == QXmlStreamReader::EndElement && reader.namespaceUri() == ocUri && reader.name() == "tags"_L1) {
+            inTags = false;
+        } else if (type == QXmlStreamReader::StartElement && inTags && reader.namespaceUri() == ocUri && reader.name() == "tag"_L1) {
+            tags.append(reader.readElementText());
+        }
+    }
+    Q_ASSERT(!reader.hasError());
+    fileInfo->tags = tags;
+
+    _payload = "<?xml version=\"1.0\"?>"
+               "<d:multistatus xmlns:d=\"DAV:\" xmlns:oc=\"http://owncloud.org/ns\">"
+               "<d:response><d:href>"_ba
+        + request.url().path().toUtf8()
+        + "</d:href><d:propstat><d:prop><oc:tags/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+          "</d:multistatus>"_ba;
+    QMetaObject::invokeMethod(this, "respond", Qt::QueuedConnection);
+}
+
+void FakeProppatchReply::respond()
+{
+    setAttribute(QNetworkRequest::HttpStatusCodeAttribute, _httpStatus);
+    if (_httpStatus != 207) {
+        setError(ContentNotFoundError, u"Not Found"_s);
+    }
+    setFinished(true);
+    Q_EMIT metaDataChanged();
+    if (bytesAvailable()) {
+        Q_EMIT readyRead();
+    }
+    Q_EMIT finished();
+}
+
+qint64 FakeProppatchReply::bytesAvailable() const
+{
+    return _payload.size() + QIODevice::bytesAvailable();
+}
+
+qint64 FakeProppatchReply::readData(char *data, qint64 maxlen)
+{
+    const auto len = std::min(qint64{_payload.size()}, maxlen);
+    std::copy(_payload.cbegin(), _payload.cbegin() + len, data);
+    _payload.remove(0, len);
     return len;
 }
 
@@ -1235,8 +1332,11 @@ QNetworkReply *FakeQNAM::createRequest(QNetworkAccessManager::Operation op, cons
 
         auto verb = newRequest.attribute(QNetworkRequest::CustomVerbAttribute).toString();
         if (verb == QLatin1String("PROPFIND")) {
-            // Ignore outgoingData always returning something good enough, works for now.
-            reply = new FakePropfindReply { info, op, newRequest, this };
+            // Only the requested tag properties matter; other properties are always listed.
+            const auto includeTags = outgoingData && outgoingData->peek(outgoingData->bytesAvailable()).contains("tags");
+            reply = new FakePropfindReply{info, op, newRequest, this, includeTags};
+        } else if (verb == QLatin1String("PROPPATCH")) {
+            reply = new FakeProppatchReply{info, op, newRequest, outgoingData->readAll(), this};
         } else if (verb == QLatin1String("GET") || op == QNetworkAccessManager::GetOperation) {
             reply = new FakeGetReply { info, op, newRequest, this };
         } else if (verb == QLatin1String("PUT") || op == QNetworkAccessManager::PutOperation) {

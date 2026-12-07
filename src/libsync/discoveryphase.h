@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "filetagsyncjob.h"
 #include "networkjobs.h"
 #include "syncoptions.h"
 #include "syncfileitem.h"
@@ -65,9 +66,7 @@ struct LocalInfo
     bool isMetadataMissing = false;
     bool isPermissionsInvalid = false;
     bool isLocked = false;
-
-    QByteArray tagList;
-
+    std::optional<QStringList> tags; //!< std::nullopt if the tags were not read or cannot be read.
     [[nodiscard]] bool isValid() const { return !name.isNull(); }
 };
 
@@ -86,6 +85,12 @@ public:
                                               bool fileSystemReliablePermissions,
                                               QObject *parent = nullptr);
 
+    /** @brief Also read the local tags of each entry. */
+    void setReadFileTags(bool readFileTags)
+    {
+        _readFileTags = readFileTags;
+    }
+
     void run() override;
 Q_SIGNALS:
     void finished(QVector<OCC::LocalInfo> result);
@@ -100,6 +105,7 @@ private:
     AccountPtr _account;
     OCC::Vfs* _vfs;
     bool _fileSystemReliablePermissions = false;
+    bool _readFileTags = false;
 public:
 };
 
@@ -125,6 +131,11 @@ public:
                                          QObject *parent = nullptr);
     // Specify that this is the root and we need to check the data-fingerprint
     void setIsRootPath() { _isRootPath = true; }
+    /** @brief Also request the tags of each entry. */
+    void setRequestFileTags(bool requestFileTags)
+    {
+        _requestFileTags = requestFileTags;
+    }
     void start();
     void abort();
     [[nodiscard]] bool isFileDropDetected() const;
@@ -164,6 +175,7 @@ private:
     bool _ignoredFirst = false;
     // Set to true if this is the root path and we need to check the data-fingerprint
     bool _isRootPath = false;
+    bool _requestFileTags = false;
     // If this directory is an external storage (The first item has 'M' in its permission)
     bool _isExternalStorage = false;
     // If this directory is e2ee
@@ -316,6 +328,8 @@ public:
     QVector<QString> _filesUnscheduleSync;
 
     QStringList _listExclusiveFiles;
+
+    QVector<FileTagSyncJob::Candidate> _fileTagSyncCandidates;
 
     QStringList _forbiddenFilenames;
     QStringList _forbiddenBasenames;

@@ -8,7 +8,10 @@
 #define SYNCJOURNALFILERECORD_H
 
 #include <QString>
+#include <QStringList>
 #include <QDateTime>
+
+#include <optional>
 
 #include "csync.h"
 #include "ocsynclib.h"
@@ -85,7 +88,7 @@ public:
         qint64 bytesAvailable = -1;
     };
     FolderQuota _folderQuota;
-    QByteArray _tagList;
+    std::optional<QStringList> _tagBase; //!< Tags both sides last agreed on; std::nullopt if they never did.
 };
 
 QDebug& operator<<(QDebug &stream, const SyncJournalFileRecord::EncryptionStatus status);

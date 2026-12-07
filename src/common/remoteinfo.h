@@ -12,7 +12,10 @@
 #include "common/syncitemenums.h"
 
 #include <QString>
+#include <QStringList>
 #include <QByteArray>
+
+#include <optional>
 
 namespace OCC {
 
@@ -56,7 +59,7 @@ struct RemoteInfo
 
     FolderQuota folderQuota;
 
-    QByteArray tagList; // DAV property system-tags
+    std::optional<QStringList> tags; //!< Names from oc:tags and nc:system-tags; std::nullopt if not listed.
 };
 
 }

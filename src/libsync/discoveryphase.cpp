@@ -419,7 +419,10 @@ void DiscoverySingleLocalDirectoryJob::run() {
             qCDebug(lcDiscovery) << "File" << absoluteLocalPath << "isLocked" << i.isLocked;
         }
 
-        i.tagList = dirent->tagList;
+        if (_readFileTags && !i.isSymLink && !i.isVirtualFile && i.type != ItemTypeSkipError) {
+            i.tags = FileTags::readLocalTags(localPath + QLatin1Char('/') + i.name);
+        }
+
         results.push_back(i);
     }
     if (errno != 0) {
@@ -461,8 +464,10 @@ void DiscoverySingleDirectoryJob::start()
     // Start the actual HTTP job
     auto *lsColJob = new LsColJob(_account, _subPath);
 
-    const auto props = LsColJob::defaultProperties(_isRootPath ? LsColJob::FolderType::RootFolder : LsColJob::FolderType::ChildFolder,
-                                                   _account);
+    auto props = LsColJob::defaultProperties(_isRootPath ? LsColJob::FolderType::RootFolder : LsColJob::FolderType::ChildFolder, _account);
+    if (_requestFileTags) {
+        props << "http://owncloud.org/ns:tags" << "http://nextcloud.org/ns:system-tags";
+    }
     lsColJob->setProperties(props);
 
     QObject::connect(lsColJob, &LsColJob::directoryListingIterated,

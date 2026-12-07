@@ -109,9 +109,7 @@ namespace FileSystem {
      */
     bool OWNCLOUDSYNC_EXPORT fileChanged(const QString &fileName,
         qint64 previousSize,
-        time_t previousMtime,
-        const QByteArray &taglist);
-
+        time_t previousMtime);
     /**
      * @brief Like !fileChanged() but with verbose logging if the file *did* change.
      */

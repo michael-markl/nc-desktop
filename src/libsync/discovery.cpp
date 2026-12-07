@@ -9,6 +9,7 @@
 #include "common/filesystembase.h"
 #include "common/syncjournaldb.h"
 #include "filesystem.h"
+#include "filetagreconciler.h"
 #include "filetags.h"
 #include "syncfileitem.h"
 #include "progressdispatcher.h"
@@ -620,26 +621,14 @@ void ProcessDirectoryJob::processFile(PathTuple path,
                            << " | file lock: " << localFileIsLocked << "//" << serverFileIsLocked
                            << " | file lock type: " << localFileLockType << "//" << serverFileLockType
                            << " | live photo: " << dbEntry._isLivePhoto << "//" << serverEntry.isLivePhoto
-                           << " | metadata missing: /" << localEntry.isMetadataMissing << '/'
-                           << " | tagList: " << dbEntry._tagList << "//" << localEntry.tagList << "//" << serverEntry.tagList;
-
-    if(localEntry.isValid()
-        && dbEntry.isValid()) {
-
-        // Tag synchronization
-        FileTagManager::syncTags(_discoveryData->_account,
-                                 _discoveryData->_statedb,
-                                 _discoveryData->_localDir,
-                                 path._original,
-                                 localEntry,
-                                 serverEntry,
-                                 dbEntry);
-    }
+                           << " | metadata missing: /" << localEntry.isMetadataMissing << '/';
 
     if (_discoveryData->isRenamed(path._original)) {
         qCDebug(lcDisco) << "Ignoring renamed";
         return; // Ignore this.
     }
+
+    queueFileTagSync(path, localEntry, serverEntry, dbEntry);
 
     const auto item = SyncFileItem::fromSyncJournalFileRecord(dbEntry);
     item->_file = path._target;
@@ -727,6 +716,32 @@ static bool computeLocalChecksum(const QByteArray &header, const QString &path, 
         }
     }
     return false;
+}
+
+void ProcessDirectoryJob::queueFileTagSync(const PathTuple &path,
+                                           const LocalInfo &localEntry,
+                                           const RemoteInfo &serverEntry,
+                                           const SyncJournalFileRecord &dbEntry)
+{
+    if (!_discoveryData->_syncOptions._syncFileTags) {
+        return;
+    }
+
+    const auto isEncrypted = (_dirItem && _dirItem->isEncrypted()) || serverEntry.isE2eEncrypted() || dbEntry.isE2eEncrypted();
+    const auto isVirtual = localEntry.isVirtualFile || dbEntry.isVirtualFile();
+    if (isEncrypted || isVirtual || localEntry.isSymLink) {
+        return;
+    }
+
+    const auto localTags = localEntry.isValid() ? localEntry.tags : std::nullopt;
+    const auto remoteTags = serverEntry.isValid() ? serverEntry.tags : std::nullopt;
+    const auto base = dbEntry.isValid() ? dbEntry._tagBase : std::nullopt;
+    if (!FileTagReconciler::needsReconcile(base, localTags, remoteTags, FileTags::isStorableLocally)) {
+        return;
+    }
+
+    qCDebug(lcDisco) << "Tags need reconciling:" << path._target;
+    _discoveryData->_fileTagSyncCandidates.append({path._target, remoteTags});
 }
 
 void ProcessDirectoryJob::postProcessServerNew(const SyncFileItemPtr &item,
@@ -864,7 +879,6 @@ void ProcessDirectoryJob::processFileAnalyzeRemoteInfo(const SyncFileItemPtr &it
     item->_lockTime = serverEntry.lockTime;
     item->_lockTimeout = serverEntry.lockTimeout;
     item->_lockToken = serverEntry.lockToken;
-    item->_tagList = serverEntry.tagList;
 
     item->_isLivePhoto = serverEntry.isLivePhoto;
     item->_livePhotoFile = serverEntry.livePhotoFile;
@@ -2503,6 +2517,7 @@ DiscoverySingleDirectoryJob *ProcessDirectoryJob::startAsyncServerQuery()
     if (!_dirItem) {
         serverJob->setIsRootPath(); // query the fingerprint on the root
     }
+    serverJob->setRequestFileTags(_discoveryData->_syncOptions._syncFileTags);
 
     connect(serverJob, &DiscoverySingleDirectoryJob::etag, this, &ProcessDirectoryJob::etag);
     connect(serverJob, &DiscoverySingleDirectoryJob::firstDirectoryFileId, this, &ProcessDirectoryJob::rootFileIdReceived);
@@ -2587,6 +2602,7 @@ void ProcessDirectoryJob::startAsyncLocalQuery()
 {
     QString localPath = _discoveryData->_localDir + _currentFolder._local;
     auto localJob = new DiscoverySingleLocalDirectoryJob(_discoveryData->_account, localPath, _discoveryData->_syncOptions._vfs.data(), _discoveryData->_fileSystemReliablePermissions);
+    localJob->setReadFileTags(_discoveryData->_syncOptions._syncFileTags);
 
     _discoveryData->_currentlyActiveJobs++;
     _pendingAsyncJobs++;

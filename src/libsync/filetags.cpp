@@ -1,488 +1,382 @@
 /*
- * Copyright (C) 2024 by Uwe Runtemund <uwe.runtemund@jameo.de>
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
- * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License
- * for more details.
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#ifdef __APPLE__
-#include <CoreFoundation/CoreFoundation.h>
-#endif
+#include "filetags.h"
 
-#ifdef __linux__
+#include <QFile>
+#include <QLoggingCategory>
+#include <QSet>
+
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+#include <cerrno>
 #include <sys/xattr.h>
 #endif
 
-#include <QStringList>
-#include <QXmlStreamReader>
+#ifdef Q_OS_MACOS
+#include <CoreFoundation/CoreFoundation.h>
 
-#include "common/syncjournalfilerecord.h"
-#include "discoveryphase.h"
-#include "filetags.h"
+#include <memory>
+#include <type_traits>
+#endif
 
-namespace OCC{
+using namespace Qt::StringLiterals;
 
-Q_LOGGING_CATEGORY(lcFTM, "nextcloud.sync.filetags", QtInfoMsg)
-
-FileTagManager* gFileTagManger=NULL;
-	
-FileTagManager::FileTagManager():QObject(NULL)
-{}
-
-FileTagManager* FileTagManager::GetInstance()
+namespace OCC
 {
-    if(gFileTagManger==NULL)gFileTagManger=new FileTagManager();
-    return gFileTagManger;
+
+Q_LOGGING_CATEGORY(lcFileTags, "nextcloud.sync.filetags", QtInfoMsg)
+
+namespace
+{
+
+constexpr auto xdgTagSeparator = ',';
+constexpr auto macEntryColorSeparator = u'\n';
+
+bool containsLineBreakOrNul(const QString &tag)
+{
+    return tag.contains(u'\n') || tag.contains(u'\r') || tag.contains(QChar::Null);
 }
 
-void FileTagManager::fromPropertiesToTagList(QByteArray &list,const QString &properties)
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+
+#ifdef Q_OS_LINUX
+constexpr auto tagAttributeName = "user.xdg.tags";
+constexpr auto attributeMissingError = ENODATA;
+
+ssize_t getAttribute(const char *path, void *value, size_t size)
 {
-    if(properties==NULL || properties.isEmpty()) return;
-
-    QStringList tags;
-    QString token;
-    QXmlStreamReader reader("<system-tags>"%properties%"</system-tags>");
-    bool insideTag = false;
-
-    while (!reader.atEnd()){
-        QXmlStreamReader::TokenType type = reader.readNext();
-        QString name = reader.name().toString();
-
-        // Start elements with DAV:
-        if (type == QXmlStreamReader::StartElement && (name=="system-tag" || name=="tag")){
-            insideTag=true;
-        }
-        else if(type== QXmlStreamReader::Characters && insideTag){
-            token.append(reader.text());
-        }
-        else if (type == QXmlStreamReader::EndElement && (name == "system-tag" || name=="tag")){
-            if(token.size()>0)tags << token;
-            token.clear();
-            insideTag=false;
-        }
-    }
-
-    if(tags.size()>0){
-        if(list.size()>0)tags.append(QString(list).split(QChar(0x000A)));
-        tags.removeDuplicates();
-        tags.sort(Qt::CaseInsensitive);
-        list=tags.join(QChar(0x000A)).toUtf8();
-    }
+    return lgetxattr(path, tagAttributeName, value, size);
 }
 
-QByteArray FileTagManager::readTagListFromLocalFile(const QString &path)
+int setAttribute(const char *path, const void *value, size_t size)
 {
-#ifdef __APPLE__	
-    // Create necessary system related objects
-    CFStringRef cfstr = path.toCFString();
-    CFURLRef urlref = CFURLCreateWithFileSystemPath(kCFAllocatorDefault,
-                                                    cfstr,
-                                                    kCFURLPOSIXPathStyle,
-                                                    false);
+    return lsetxattr(path, tagAttributeName, value, size, 0);
+}
 
-    // Query tags
-    CFArrayRef labels=NULL;
-    Boolean result = CFURLCopyResourcePropertyForKey(urlref,
-                                                     kCFURLTagNamesKey,
-                                                     &labels,
-                                                     NULL);
+int removeAttribute(const char *path)
+{
+    return lremovexattr(path, tagAttributeName);
+}
+#else
+constexpr auto tagAttributeName = "com.apple.metadata:_kMDItemUserTags";
+constexpr auto attributeMissingError = ENOATTR;
 
-    QStringList tagarray;
+ssize_t getAttribute(const char *path, void *value, size_t size)
+{
+    return getxattr(path, tagAttributeName, value, size, 0, XATTR_NOFOLLOW);
+}
 
-    if(result==true && labels != NULL){
-        // Extract the labels to our array
-        int count = (int) CFArrayGetCount(labels);
+int setAttribute(const char *path, const void *value, size_t size)
+{
+    return setxattr(path, tagAttributeName, value, size, 0, XATTR_NOFOLLOW);
+}
 
-        if(count>0){
-            for(int index=0;index<count;index++){
-                CFStringRef str = (CFStringRef)CFArrayGetValueAtIndex(labels,index);
-                if(CFStringGetLength(str)>0)tagarray << QString::fromCFString(str);
+int removeAttribute(const char *path)
+{
+    return removexattr(path, tagAttributeName, XATTR_NOFOLLOW);
+}
+#endif
+
+// The raw tag attribute of a file; std::nullopt inside means the file has none.
+using RawAttribute = std::optional<QByteArray>;
+
+// Returns std::nullopt if the attribute cannot be read.
+std::optional<RawAttribute> readRawAttribute(const QString &path)
+{
+    const auto encodedPath = QFile::encodeName(path);
+
+    // Retry if the attribute grows between the size query and the read.
+    constexpr auto maxAttempts = 3;
+    for (auto attempt = 0; attempt < maxAttempts; ++attempt) {
+        const auto size = getAttribute(encodedPath.constData(), nullptr, 0);
+        if (size < 0) {
+            if (errno == attributeMissingError) {
+                return RawAttribute{};
             }
+            qCDebug(lcFileTags) << "Cannot read tags of" << path << "errno:" << errno;
+            return {};
+        }
+
+        auto value = QByteArray(size, Qt::Uninitialized);
+        const auto readSize = getAttribute(encodedPath.constData(), value.data(), value.size());
+        if (readSize >= 0) {
+            value.resize(readSize);
+            return RawAttribute{value};
+        }
+        if (errno == attributeMissingError) {
+            return RawAttribute{};
+        }
+        if (errno != ERANGE) {
+            qCDebug(lcFileTags) << "Cannot read tags of" << path << "errno:" << errno;
+            return {};
         }
     }
 
-    tagarray.sort(Qt::CaseInsensitive);
-
-    // Clean up
-    CFRelease(cfstr);
-    CFRelease(urlref);
-    if(labels!=NULL)CFRelease(labels);
-
-    return tagarray.join(QChar(0x000A)).toUtf8();
-#endif
-#ifdef __linux__
-    const int sz=4096;
-    char buffer[sz];
-    int result = getxattr(path.toUtf8().constData(),"user.xdg.tags",buffer,sz);
-
-    if(result>0){
-        // Data is stored usually as comma(,) separated list.
-        // So we just need to replace ',' by '\n'.
-        QByteArray tagList = QByteArray(buffer,result);
-        tagList.replace(',','\n');
-        return tagList;
-    }
-    else return QByteArray();
-#endif
+    qCWarning(lcFileTags) << "Tags of" << path << "kept changing while being read";
+    return {};
 }
-	
-bool FileTagManager::writeTagListToLocalFile(const QString &localpath,const QByteArray &taglist)
+
+bool writeRawAttribute(const QString &path, const QByteArray &value)
 {
-	qCInfo(lcFTM) << "Write file tag list to file system: " << localpath;
-
-#ifdef __APPLE__
-
-    QStringList strlist=QString(taglist).split(QChar(0x000A));
-
-    //Create new array and append tag
-    int newsize=strlist.size();
-    CFStringRef* strs = new CFStringRef[newsize];
-
-    for(int index=0;index<newsize;index++){
-        strs[index]=strlist[index].toCFString();
+    const auto encodedPath = QFile::encodeName(path);
+    if (value.isEmpty()) {
+        if (removeAttribute(encodedPath.constData()) == 0 || errno == attributeMissingError) {
+            return true;
+        }
+    } else if (setAttribute(encodedPath.constData(), value.constData(), value.size()) == 0) {
+        return true;
     }
 
-    CFArrayRef newtags = CFArrayCreate(NULL,(const void**)strs, newsize, &kCFTypeArrayCallBacks);
-
-    // Create necessary system related objects
-    CFStringRef cfstr = localpath.toCFString();
-    CFURLRef urlref = CFURLCreateWithFileSystemPath(kCFAllocatorDefault,
-                                                    cfstr,
-                                                    kCFURLPOSIXPathStyle,
-                                                    false/* TODO: Is directory*/);
-
-    // Query tags
-    Boolean result = CFURLSetResourcePropertyForKey(urlref,
-                                                    kCFURLTagNamesKey,
-                                                    newtags,
-                                                    NULL);
-
-    // Clean unnecessary stuff
-    for(int index=0;index<newsize;index++){
-        CFRelease(strs[index]);
-    }
-
-    CFRelease(cfstr);
-    CFRelease(urlref);
-    CFRelease(newtags);
-
-    return result;
+    qCWarning(lcFileTags) << "Cannot write tags of" << path << "errno:" << errno;
+    return false;
+}
 
 #endif
-#ifdef __linux__
 
-    QByteArray lcTagList=taglist;
-    lcTagList.replace('\n',',');
+#ifdef Q_OS_MACOS
 
-    int result = setxattr(localpath.toUtf8().constData(),
-    "user.xdg.tags",
-    lcTagList.constData(),
-    lcTagList.size(),
-    0);
-
-    if(result==0)return true;
-    else return false;
-
-#endif
-}
-
-bool FileTagManager::restoreLocalFileTags(SyncJournalDb* journal,
-                                          const QString &localdir,
-                                          const QString &file)
-{
-    qCInfo(lcFTM) << "Restore file tag list in file system: " << file;
-    return writeTagListToLocalFile(localdir % file,journal->tagList(file));
-}
-
-void FileTagManager::syncTags(AccountPtr account,
-                              SyncJournalDb* journal,
-                              const QString &localDir,
-                              const QString &filePath,
-                              const LocalInfo &localEntry,
-                              const RemoteInfo &serverEntry,
-                              const SyncJournalFileRecord &dbEntry)
-{
-    QString fullpath=localDir%filePath;
-
-    if(localEntry.isValid()
-       && dbEntry.isValid()
-       && serverEntry.isValid()){
-
-        if(localEntry.tagList!= dbEntry._tagList
-          || localEntry.tagList!=serverEntry.tagList
-          || dbEntry._tagList!=serverEntry.tagList){
-
-            // For syncing tags, the following matrix applies:
-            //
-            // LC: Local, DB: SyncDatabase, RM: Remote
-            // X: Tag is present, -: Tag is not present
-            //-----------------------------------------
-            //  LC DB RM  What happend   ACTION
-            //-----------------------------------------
-            // 1 -  -  -  no tags        NOP
-            // 2 X  X  X  tag present    NOP
-            // 3 X  -  X  lc/rm added    ADD  (DB)
-            // 4 X  -  -  lc added       ADD  (RM+DB)
-            // 5 -  -  X  rm added       ADD  (LC+DB)
-            // 6 -  X  -  lc/rm deleted  DEL  (DB)
-            // 7 -  X  X  lc deleted     DEL  (RM+DB)
-            // 8 X  X  -  rm deleted     DEL  (LC+DB)
-            //------------------------------------------
-
-            // Note: The lists from the entries are always alphabetically sorted.
-            QStringList lcTags;
-            QStringList dbTags;
-            QStringList rmTags;
-            QStringList syncedTagList;
-
-            // Avoid adding empty entries to the list
-            if(localEntry.tagList.size()>0)lcTags=QString(localEntry.tagList).split(QChar(0x000A));
-            if(serverEntry.tagList.size()>0)rmTags=QString(serverEntry.tagList).split(QChar(0x000A));
-            if(dbEntry._tagList.size()>0)dbTags=QString(dbEntry._tagList).split(QChar(0x000A));
-
-            // The "new" synced list ist a joined list of all present tags, and then deleting
-            // Tags according to row 6-8 of above table
-            syncedTagList << lcTags;
-            syncedTagList << rmTags;
-            syncedTagList << dbTags;
-            syncedTagList.removeDuplicates();
-            syncedTagList.sort(Qt::CaseInsensitive);
-
-            for(int index=0;index<syncedTagList.size();index++){
-                const QString& tag=syncedTagList[index];
-                bool lc =lcTags.contains(tag,Qt::CaseInsensitive);
-                bool db =dbTags.contains(tag,Qt::CaseInsensitive);
-                bool rm =rmTags.contains(tag,Qt::CaseInsensitive);
-
-                // row 6-8
-                if(db==true && (lc==false || rm==false)){
-                    syncedTagList.removeAt(index);
-                    index--;
-                }
-            }
-
-            QByteArray newTagList = syncedTagList.join(QChar(0x000A)).toUtf8();
-
-            bool syncRemote = newTagList != serverEntry.tagList;
-            bool syncLocal  = newTagList != localEntry.tagList;
-            bool syncDb     = newTagList != dbEntry._tagList;
-
-            qCInfo(lcFTM) << "Full sync: "
-                          << fullpath.toUtf8().data()
-                          << '('<<syncedTagList.join(QChar((int)',')).toUtf8().data()<<')'
-                          << (syncLocal?'L':'-')
-                          << (syncRemote?'R':'-')
-                          << (syncDb?'D':'-');
-
-            // We sync in that order:
-            // 1. Remote
-            // 2. Local
-            // 3. Database (only if local is successfull)
-
-            bool remoteSuccess=true;
-            if(syncRemote){
-                GetInstance()->syncTagsStep1(account,
-                                             journal,
-                                             fullpath,
-                                             syncedTagList,
-                                             dbEntry,
-                                             syncLocal,
-                                             syncDb);
-            }
-            else{
-                GetInstance()->syncTagsStep2(journal,
-                                             fullpath,
-                                             newTagList,
-                                             dbEntry,
-                                             syncLocal,
-                                             syncDb);
-            }
-        }
-    }
-    else{
-        localSync(account,
-                  journal,
-                  fullpath,
-                  filePath,
-                  localEntry,
-                  dbEntry);
-    }
-}
-
-void FileTagManager::syncTagsStep1(AccountPtr account,
-                                   SyncJournalDb* journal,
-                                   const QString &fullpath,
-                                   QStringList list,
-                                   const SyncJournalFileRecord &dbEntry,
-                                   bool syncLocal,bool syncDb)
-{
-    // SYNCING REMOTE CAN ONLY SET oc:tags, not nc:system-tags
-    // oc:tags can double nc:system-tags, but we try to prevent that.
-    // We do following:
-    // 1. propfind oc:tags list and od:system-tags of file
-    // 3. remove system-tags from list (we cannot delete them acually)
-    // 3. deside wich tag to set or remove
-    // 4. proppatch oc:tags
-    // TODO: Update this procedure, as soon as Nextcloud Server supports PROPPATCH of nc:system-tags
-    // Check: https://github.com/nextcloud/server/blob/master/apps/dav/lib/SystemTag/SystemTagPlugin.php
-
-    qCInfo(lcFTM) << "Start remote sync: "
-                  << fullpath <<' '
-                  << (syncLocal?'L':'-')
-                  << (syncDb?'D':'-');
-
-    // Note: We must not delete tags explicitly. The server removes non present tags automatically.
-    QString tags;
-    for(int index=0;index<list.size();index++){
-        tags.append("<tag xmlns=\"http://owncloud.org/ns\">");
-        tags.append(list[index]);
-        tags.append("</tag>");
-    }
-
-    QMap<QByteArray, QByteArray> setproperties;
-    setproperties.insert(QString("http://owncloud.org/ns:tags").toUtf8(),tags.toUtf8());
-
-    ProppatchJob* job = new ProppatchJob(account,dbEntry._path);
-    if(!setproperties.isEmpty())job->setProperties(setproperties);
-
-    QByteArray newTagList = list.join(QChar(0x000A)).toUtf8();
-
-    QObject::connect(job, &ProppatchJob::success, GetInstance(), [=](){
-        qCInfo(lcFTM) << "Remote sync successfull: " << fullpath;
-        syncTagsStep2(journal,fullpath,newTagList,dbEntry,syncLocal,syncDb);
-        });
-
-    QObject::connect(job, &ProppatchJob::finishedWithError, GetInstance(),[=]() {
-        // Do nothing, ignore.
-        qCInfo(lcFTM) << "Remote sync with errors: " << fullpath;
-        });
-
-    job->start();
-}
-
-void FileTagManager::syncTagsStep2(SyncJournalDb* journal,
-                                   const QString &fullpath,
-                                   const QByteArray &newTagList,
-                                   const SyncJournalFileRecord &dbEntry,
-                                   bool syncLocal,bool syncDb)
-{
-    bool localSuccess=true;
-    if(syncLocal)
+struct CFReleaser {
+    void operator()(CFTypeRef object) const
     {
-        localSuccess=writeTagListToLocalFile(fullpath,newTagList);
-    }
-
-    if(localSuccess && syncDb)
-    {
-        journal->updateMetadataTagList(dbEntry._path,&newTagList);
+        if (object) {
+            CFRelease(object);
+        }
     }
 };
 
-void FileTagManager::localSync(AccountPtr account,
-                              SyncJournalDb* journal,
-                              const QString &localDir,
-                              const QString &filePath,
-                              const LocalInfo &localEntry,
-                              const SyncJournalFileRecord &dbEntry)
+template<typename CFRef>
+using CFPointer = std::unique_ptr<std::remove_pointer_t<CFRef>, CFReleaser>;
+
+// Returns std::nullopt if @p data is not an array of strings, so unknown content is never overwritten.
+std::optional<QStringList> decodeMacTagEntries(const QByteArray &data)
 {
-    QString fullpath=localDir%filePath;
+    const auto cfData = CFPointer<CFDataRef>(
+        CFDataCreateWithBytesNoCopy(kCFAllocatorDefault, reinterpret_cast<const UInt8 *>(data.constData()), data.size(), kCFAllocatorNull));
+    if (!cfData) {
+        return {};
+    }
 
-    if(localEntry.isValid() && dbEntry.isValid()){
+    const auto propertyList =
+        CFPointer<CFPropertyListRef>(CFPropertyListCreateWithData(kCFAllocatorDefault, cfData.get(), kCFPropertyListImmutable, nullptr, nullptr));
+    if (!propertyList || CFGetTypeID(propertyList.get()) != CFArrayGetTypeID()) {
+        return {};
+    }
 
-        if(localEntry.tagList!= dbEntry._tagList){
+    const auto array = static_cast<CFArrayRef>(propertyList.get());
+    auto entries = QStringList{};
+    const auto count = CFArrayGetCount(array);
+    for (auto index = CFIndex{0}; index < count; ++index) {
+        const auto value = CFArrayGetValueAtIndex(array, index);
+        if (!value || CFGetTypeID(value) != CFStringGetTypeID()) {
+            return {};
+        }
+        entries.append(QString::fromCFString(static_cast<CFStringRef>(value)));
+    }
+    return entries;
+}
 
-            // For syncing tags, the following matrix applies:
-            //
-            //  LC DB  What happened    Action
-            // 1 -  -  no tags          NOP
-            // 2 X  X  tag present      NOP
-            // 3 -  X  rm add or lc del FULL SYNC
-            // 4 X  -  lc add or rm del FULL SYNC
-            //
-            // Note: The lists from the entries are always alphabetically sorted.
-            QStringList lcTags;
-            QStringList dbTags;
-            QStringList syncedTagList;
+QByteArray encodeMacTagEntries(const QStringList &entries)
+{
+    const auto array = CFPointer<CFMutableArrayRef>(CFArrayCreateMutable(kCFAllocatorDefault, entries.size(), &kCFTypeArrayCallBacks));
+    if (!array) {
+        return {};
+    }
+    for (const auto &entry : entries) {
+        const auto string = CFPointer<CFStringRef>(entry.toCFString());
+        CFArrayAppendValue(array.get(), string.get());
+    }
 
-            // Avoid adding empty entries to the list
-            if(localEntry.tagList.size()>0)lcTags=QString(localEntry.tagList).split(QChar(0x000A));
-            if(dbEntry._tagList.size()>0)dbTags=QString(dbEntry._tagList).split(QChar(0x000A));
+    const auto data = CFPointer<CFDataRef>(CFPropertyListCreateData(kCFAllocatorDefault, array.get(), kCFPropertyListBinaryFormat_v1_0, 0, nullptr));
+    if (!data) {
+        return {};
+    }
+    return QByteArray(reinterpret_cast<const char *>(CFDataGetBytePtr(data.get())), CFDataGetLength(data.get()));
+}
 
-            // The "new" synced list ist just a joined list of all present tags.
-            syncedTagList << lcTags;
-            syncedTagList << dbTags;
-            syncedTagList.removeDuplicates();
-            syncedTagList.sort(Qt::CaseInsensitive);
+#endif
 
-            QByteArray newTagList = syncedTagList.join(QChar(0x000A)).toUtf8();
+}
 
-            bool fullSync  = newTagList != localEntry.tagList || newTagList != dbEntry._tagList;
+namespace FileTags
+{
 
-            qCInfo(lcFTM) << "Local sync: "
-                          << filePath
-                          << '('<< syncedTagList.join(QChar((int)',')).toUtf8().data() << ')'
-                          << (fullSync?'F':'N');
+bool isLocalStorageSupported()
+{
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    return true;
+#else
+    return false;
+#endif
+}
 
-            if(fullSync){
-                const auto propfindJob = new PropfindJob(account, filePath, GetInstance());
-                propfindJob->setProperties({ QByteArrayLiteral("http://owncloud.org/ns:tags"),
-                                             QByteArrayLiteral("http://nextcloud.org/ns:system-tags") });
+QStringList normalized(QStringList tags)
+{
+    tags.removeAll(QString{});
+    tags.removeDuplicates();
+    tags.sort(Qt::CaseSensitive);
+    return tags;
+}
 
-                connect(propfindJob, &PropfindJob::result, GetInstance(), [=](const QVariantMap &result){
-                    qCInfo(lcFTM) << "Fetching remote info ok: " << fullpath;
+bool isStorableAsXdgTag(const QString &tag)
+{
+    return !tag.isEmpty() && !containsLineBreakOrNul(tag) && !tag.contains(QLatin1Char(xdgTagSeparator)) && tag == tag.trimmed();
+}
 
-                    RemoteInfo remoteInfo;
-                    int slash = filePath.lastIndexOf('/');
-                    remoteInfo.name = filePath.mid(slash + 1);
+bool isStorableAsMacTag(const QString &tag)
+{
+    return !tag.isEmpty() && !containsLineBreakOrNul(tag);
+}
 
-                    //TODO: SNIPPTE TAKEN FROM fieldtagmodel.h, but I quess doubling it is not good,
-                    // also I prefer to remove the "special" code from PropfindJob and handle it
-                    const auto normalTags = result.value(QStringLiteral("tags")).toStringList();
-                    const auto systemTags = result.value(QStringLiteral("system-tags")).toList();
+bool isStorableLocally(const QString &tag)
+{
+#if defined(Q_OS_LINUX)
+    return isStorableAsXdgTag(tag);
+#elif defined(Q_OS_MACOS)
+    return isStorableAsMacTag(tag);
+#else
+    Q_UNUSED(tag)
+    return false;
+#endif
+}
 
-                    QStringList systemTagStringList = QStringList();
-                    for (const auto &systemTagMapVariant : systemTags) {
-                        const auto systemTagMap = systemTagMapVariant.toMap();
-                        const auto systemTag = systemTagMap.value(QStringLiteral("tag")).toString();
-                        systemTagStringList << systemTag;
-                    }
+QStringList parseXdgTags(const QByteArray &value)
+{
+    auto data = value;
+    while (data.endsWith('\0')) {
+        data.chop(1);
+    }
 
-                    QStringList tags=QStringList();
-                    tags << normalTags << systemTagStringList;
-                    tags.removeDuplicates();
-                    tags.removeAll(QString(""));
-                    tags.sort(Qt::CaseInsensitive);
-
-                    remoteInfo.tagList=tags.join(QChar(0x000A)).toUtf8().constData();
-
-                    QByteArray rl =remoteInfo.tagList;
-                    rl.replace('\n',',');
-
-                    syncTags(account,
-                             journal,
-                             localDir,
-                             filePath,
-                             localEntry,
-                             remoteInfo,
-                             dbEntry);
-                });
-
-                connect(propfindJob, &PropfindJob::finishedWithError, GetInstance(), [=](QNetworkReply*){
-                    //Do nothing here.
-                    qCInfo(lcFTM) << "Fetching remote info with errors: " << fullpath;
-                });
-
-                propfindJob->start();
-            }
+    auto tags = QStringList{};
+    const auto parts = data.split(xdgTagSeparator);
+    for (const auto &part : parts) {
+        const auto tag = QString::fromUtf8(part).trimmed();
+        if (!tag.isEmpty()) {
+            tags.append(tag);
         }
     }
+    return normalized(tags);
+}
+
+QByteArray formatXdgTags(const QStringList &tags)
+{
+    return tags.join(QLatin1Char(xdgTagSeparator)).toUtf8();
+}
+
+QString tagNameFromMacEntry(const QString &entry)
+{
+    const auto separatorIndex = entry.indexOf(macEntryColorSeparator);
+    return separatorIndex < 0 ? entry : entry.left(separatorIndex);
+}
+
+QStringList mergeMacTagEntries(const QStringList &existingEntries, const QStringList &tags)
+{
+    const auto wanted = QSet<QString>(tags.cbegin(), tags.cend());
+    auto written = QSet<QString>{};
+    auto entries = QStringList{};
+
+    for (const auto &entry : existingEntries) {
+        const auto name = tagNameFromMacEntry(entry);
+        if (wanted.contains(name) && !written.contains(name)) {
+            entries.append(entry);
+            written.insert(name);
+        }
+    }
+    for (const auto &tag : tags) {
+        if (!written.contains(tag)) {
+            entries.append(tag);
+            written.insert(tag);
+        }
+    }
+    return entries;
+}
+
+std::optional<QStringList> readLocalTags(const QString &path)
+{
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    const auto attribute = readRawAttribute(path);
+    if (!attribute) {
+        return {};
+    }
+    if (!*attribute) {
+        return QStringList{};
+    }
+#ifdef Q_OS_LINUX
+    return parseXdgTags(**attribute);
+#else
+    const auto entries = decodeMacTagEntries(**attribute);
+    if (!entries) {
+        qCWarning(lcFileTags) << "Unknown tag format in" << path;
+        return {};
+    }
+    auto tags = QStringList{};
+    for (const auto &entry : *entries) {
+        tags.append(tagNameFromMacEntry(entry));
+    }
+    return normalized(tags);
+#endif
+#else
+    Q_UNUSED(path)
+    return {};
+#endif
+}
+
+bool writeLocalTags(const QString &path, const QStringList &tags)
+{
+    const auto tagsToWrite = normalized(tags);
+
+#if defined(Q_OS_LINUX)
+    return writeRawAttribute(path, formatXdgTags(tagsToWrite));
+#elif defined(Q_OS_MACOS)
+    const auto attribute = readRawAttribute(path);
+    if (!attribute) {
+        return false;
+    }
+    auto existingEntries = QStringList{};
+    if (*attribute) {
+        const auto entries = decodeMacTagEntries(**attribute);
+        if (!entries) {
+            qCWarning(lcFileTags) << "Not overwriting tags in unknown format in" << path;
+            return false;
+        }
+        existingEntries = *entries;
+    }
+
+    const auto entries = mergeMacTagEntries(existingEntries, tagsToWrite);
+    if (entries.isEmpty()) {
+        return writeRawAttribute(path, {});
+    }
+    const auto value = encodeMacTagEntries(entries);
+    if (value.isEmpty()) {
+        qCWarning(lcFileTags) << "Cannot encode tags of" << path;
+        return false;
+    }
+    return writeRawAttribute(path, value);
+#else
+    Q_UNUSED(path)
+    return false;
+#endif
+}
+
+bool copyLocalTags(const QString &sourcePath, const QString &targetPath)
+{
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    const auto attribute = readRawAttribute(sourcePath);
+    if (!attribute) {
+        return false;
+    }
+    if (!*attribute || (*attribute)->isEmpty()) {
+        return true;
+    }
+    return writeRawAttribute(targetPath, **attribute);
+#else
+    Q_UNUSED(sourcePath)
+    Q_UNUSED(targetPath)
+    return true;
+#endif
+}
+
 }
 
 }

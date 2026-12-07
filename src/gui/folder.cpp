@@ -23,6 +23,7 @@
 #include "socketapi/socketapi.h"
 #include "theme.h"
 #include "filesystem.h"
+#include "filetags.h"
 #include "localdiscoverytracker.h"
 #include "csync_exclude.h"
 #include "common/vfs.h"
@@ -730,7 +731,7 @@ void Folder::slotWatchedPathChanged(const QStringView &path, const ChangeReason 
         // an attribute change (pin state) that caused the notification
         bool spurious = false;
         if (record.isValid()
-            && !FileSystem::fileChanged(path.toString(), record._fileSize, record._modtime, record._tagList) && _vfs) {
+            && !FileSystem::fileChanged(path.toString(), record._fileSize, record._modtime) && _vfs) {
             spurious = true;
             if (auto pinState = _vfs->pinState(relativePath.toString())) {
                 qCDebug(lcFolder) << "PinState for" << relativePath << "is" << *pinState;
@@ -747,6 +748,11 @@ void Folder::slotWatchedPathChanged(const QStringView &path, const ChangeReason 
                 spurious = false;
             }
             if (spurious && !_vfs->isPlaceHolderInSync(path.toString())) {
+                spurious = false;
+            }
+            // Changing tags only touches extended attributes, not the size or modification time.
+            if (spurious && _engine->syncOptions()._syncFileTags
+                && FileTags::readLocalTags(path.toString()).value_or(QStringList{}) != record._tagBase.value_or(QStringList{})) {
                 spurious = false;
             }
         }
@@ -1281,6 +1287,7 @@ SyncOptions Folder::initializeSyncOptions() const
     opt._newBigFolderSizeLimit = newFolderLimit.first ? newFolderLimit.second * 1000LL * 1000LL : -1; // convert from MB to B
     opt._confirmExternalStorage = cfgFile.confirmExternalStorage();
     opt._moveFilesToTrash = cfgFile.moveToTrash();
+    opt._syncFileTags = cfgFile.syncFileTags() && FileTags::isLocalStorageSupported();
     opt._vfs = _vfs;
 
     const auto capsMaxConcurrentChunkUploads = account->capabilities().maxConcurrentChunkUploads();
