@@ -12,10 +12,7 @@
 #include "common/syncitemenums.h"
 
 #include <QString>
-#include <QStringList>
 #include <QByteArray>
-
-#include <optional>
 
 namespace OCC {
 
@@ -58,8 +55,6 @@ struct RemoteInfo
     QString livePhotoFile;
 
     FolderQuota folderQuota;
-
-    std::optional<QStringList> tags; //!< Names from oc:tags and nc:system-tags; std::nullopt if not listed.
 };
 
 }

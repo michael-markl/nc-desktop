@@ -213,6 +213,9 @@ bool isLocalStorageSupported()
 
 QStringList normalized(QStringList tags)
 {
+    for (auto &tag : tags) {
+        tag = tag.normalized(QString::NormalizationForm_C);
+    }
     tags.removeAll(QString{});
     tags.removeDuplicates();
     tags.sort(Qt::CaseSensitive);
@@ -267,7 +270,7 @@ QByteArray formatXdgTags(const QStringList &tags)
 QString tagNameFromMacEntry(const QString &entry)
 {
     const auto separatorIndex = entry.indexOf(macEntryColorSeparator);
-    return separatorIndex < 0 ? entry : entry.left(separatorIndex);
+    return (separatorIndex < 0 ? entry : entry.left(separatorIndex)).normalized(QString::NormalizationForm_C);
 }
 
 QStringList mergeMacTagEntries(const QStringList &existingEntries, const QStringList &tags)

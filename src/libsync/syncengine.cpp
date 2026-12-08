@@ -20,6 +20,7 @@
 #include "common/asserts.h"
 #include "configfile.h"
 #include "discovery.h"
+#include "personaltagsyncjob.h"
 #include "common/vfs.h"
 #include "clientsideencryption.h"
 #include "clientsideencryptionjobs.h"
@@ -921,7 +922,7 @@ void SyncEngine::slotItemCompleted(const SyncFileItemPtr &item, const ErrorCateg
 
 void SyncEngine::slotPropagationFinished(OCC::SyncFileItem::Status status)
 {
-    if (!_syncOptions._syncFileTags || !_discoveryPhase || _discoveryPhase->_fileTagSyncCandidates.isEmpty() || _propagator->_abortRequested) {
+    if (!_syncOptions._syncPersonalTags || !_discoveryPhase || _propagator->_abortRequested) {
         finishPropagation(status);
         return;
     }
@@ -935,20 +936,15 @@ void SyncEngine::slotPropagationFinished(OCC::SyncFileItem::Status status)
         }
     }
 
-    _fileTagSyncJob = new FileTagSyncJob(_account,
-                                         _journal,
-                                         _discoveryPhase->_localDir,
-                                         _discoveryPhase->_remoteFolder,
-                                         _discoveryPhase->_fileTagSyncCandidates,
-                                         transferredPaths,
-                                         this);
-    connect(_fileTagSyncJob.data(), &FileTagSyncJob::finished, this, [this, status] {
-        const auto aborted = _fileTagSyncJob->isAborted();
-        _fileTagSyncJob->deleteLater();
-        _fileTagSyncJob.clear();
+    _personalTagSyncJob =
+        new PersonalTagSyncJob(_account, _journal, _discoveryPhase->_localDir, _discoveryPhase->_personalTagCandidates, transferredPaths, this);
+    connect(_personalTagSyncJob.data(), &PersonalTagSyncJob::finished, this, [this, status] {
+        const auto aborted = _personalTagSyncJob->isAborted();
+        _personalTagSyncJob->deleteLater();
+        _personalTagSyncJob.clear();
         finishPropagation(aborted ? SyncFileItem::NormalError : status);
     });
-    _fileTagSyncJob->start();
+    _personalTagSyncJob->start();
 }
 
 void SyncEngine::finishPropagation(OCC::SyncFileItem::Status status)
@@ -1490,9 +1486,9 @@ void SyncEngine::switchToVirtualFiles(const QString &localPath, SyncJournalDb &j
 
 void SyncEngine::abort()
 {
-    if (_fileTagSyncJob) {
+    if (_personalTagSyncJob) {
         qCInfo(lcEngine) << "Aborting tag synchronization...";
-        _fileTagSyncJob->abort();
+        _personalTagSyncJob->abort();
     } else if (_propagator) {
         // If we're already in the propagation phase, aborting that is sufficient
         qCInfo(lcEngine) << "Aborting sync in propagator...";

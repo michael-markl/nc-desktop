@@ -9,8 +9,8 @@
 #include "common/filesystembase.h"
 #include "common/syncjournaldb.h"
 #include "filesystem.h"
-#include "filetagreconciler.h"
 #include "filetags.h"
+#include "personaltagreconciler.h"
 #include "syncfileitem.h"
 #include "progressdispatcher.h"
 #include <QDebug>
@@ -628,7 +628,7 @@ void ProcessDirectoryJob::processFile(PathTuple path,
         return; // Ignore this.
     }
 
-    queueFileTagSync(path, localEntry, serverEntry, dbEntry);
+    queuePersonalTagSync(path, localEntry, serverEntry, dbEntry);
 
     const auto item = SyncFileItem::fromSyncJournalFileRecord(dbEntry);
     item->_file = path._target;
@@ -718,12 +718,12 @@ static bool computeLocalChecksum(const QByteArray &header, const QString &path, 
     return false;
 }
 
-void ProcessDirectoryJob::queueFileTagSync(const PathTuple &path,
-                                           const LocalInfo &localEntry,
-                                           const RemoteInfo &serverEntry,
-                                           const SyncJournalFileRecord &dbEntry)
+void ProcessDirectoryJob::queuePersonalTagSync(const PathTuple &path,
+                                               const LocalInfo &localEntry,
+                                               const RemoteInfo &serverEntry,
+                                               const SyncJournalFileRecord &dbEntry)
 {
-    if (!_discoveryData->_syncOptions._syncFileTags) {
+    if (!_discoveryData->_syncOptions._syncPersonalTags || !localEntry.isValid()) {
         return;
     }
 
@@ -733,15 +733,14 @@ void ProcessDirectoryJob::queueFileTagSync(const PathTuple &path,
         return;
     }
 
-    const auto localTags = localEntry.isValid() ? localEntry.tags : std::nullopt;
-    const auto remoteTags = serverEntry.isValid() ? serverEntry.tags : std::nullopt;
+    // Server-side changes arrive through the app's change feed; discovery only sees local changes.
     const auto base = dbEntry.isValid() ? dbEntry._tagBase : std::nullopt;
-    if (!FileTagReconciler::needsReconcile(base, localTags, remoteTags, FileTags::isStorableLocally)) {
+    if (!PersonalTagReconciler::needsReconcile(base, localEntry.tags, std::nullopt, FileTags::isStorableLocally)) {
         return;
     }
 
-    qCDebug(lcDisco) << "Tags need reconciling:" << path._target;
-    _discoveryData->_fileTagSyncCandidates.append({path._target, remoteTags});
+    qCDebug(lcDisco) << "Local personal tags changed:" << path._target;
+    _discoveryData->_personalTagCandidates.append(path._target);
 }
 
 void ProcessDirectoryJob::postProcessServerNew(const SyncFileItemPtr &item,
@@ -2517,7 +2516,6 @@ DiscoverySingleDirectoryJob *ProcessDirectoryJob::startAsyncServerQuery()
     if (!_dirItem) {
         serverJob->setIsRootPath(); // query the fingerprint on the root
     }
-    serverJob->setRequestFileTags(_discoveryData->_syncOptions._syncFileTags);
 
     connect(serverJob, &DiscoverySingleDirectoryJob::etag, this, &ProcessDirectoryJob::etag);
     connect(serverJob, &DiscoverySingleDirectoryJob::firstDirectoryFileId, this, &ProcessDirectoryJob::rootFileIdReceived);
@@ -2602,7 +2600,7 @@ void ProcessDirectoryJob::startAsyncLocalQuery()
 {
     QString localPath = _discoveryData->_localDir + _currentFolder._local;
     auto localJob = new DiscoverySingleLocalDirectoryJob(_discoveryData->_account, localPath, _discoveryData->_syncOptions._vfs.data(), _discoveryData->_fileSystemReliablePermissions);
-    localJob->setReadFileTags(_discoveryData->_syncOptions._syncFileTags);
+    localJob->setReadFileTags(_discoveryData->_syncOptions._syncPersonalTags);
 
     _discoveryData->_currentlyActiveJobs++;
     _pendingAsyncJobs++;

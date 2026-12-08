@@ -24,6 +24,8 @@
 #include "theme.h"
 #include "filesystem.h"
 #include "filetags.h"
+#include "personaltagreconciler.h"
+#include "personaltags.h"
 #include "localdiscoverytracker.h"
 #include "csync_exclude.h"
 #include "common/vfs.h"
@@ -446,9 +448,26 @@ void Folder::etagRetrieved(const QByteArray &etag, const QDateTime &tp)
         qCInfo(lcFolder) << "Compare etag with previous etag: last:" << _lastEtag << ", received:" << etag << "-> CHANGED";
         _lastEtag = etag;
         slotScheduleThisFolder();
+    } else {
+        probePersonalTagChanges();
     }
 
     _accountState->tagLastSuccessfullETagRequest(tp);
+}
+
+void Folder::probePersonalTagChanges()
+{
+    // Tag changes do not change ETags.
+    if (!_engine->syncOptions()._syncPersonalTags || _personalTagsProbeJob || isSyncRunning()) {
+        return;
+    }
+    const auto revision = _journal.keyValueStoreGetInt(QString::fromLatin1(PersonalTags::revisionKey), 0);
+    _personalTagsProbeJob = PersonalTags::probeChanges(_accountState->account(), revision, this, [this](bool changed) {
+        if (changed) {
+            qCInfo(lcFolder) << "Personal tags changed on the server";
+            slotScheduleThisFolder();
+        }
+    });
 }
 
 void Folder::etagRetrievedFromSyncEngine(const QByteArray &etag, const QDateTime &time)
@@ -751,8 +770,11 @@ void Folder::slotWatchedPathChanged(const QStringView &path, const ChangeReason 
                 spurious = false;
             }
             // Changing tags only touches extended attributes, not the size or modification time.
-            if (spurious && _engine->syncOptions()._syncFileTags
-                && FileTags::readLocalTags(path.toString()).value_or(QStringList{}) != record._tagBase.value_or(QStringList{})) {
+            if (spurious && _engine->syncOptions()._syncPersonalTags
+                && PersonalTagReconciler::needsReconcile(record._tagBase,
+                                                         FileTags::readLocalTags(path.toString()),
+                                                         std::nullopt,
+                                                         FileTags::isStorableLocally)) {
                 spurious = false;
             }
         }
@@ -1287,7 +1309,7 @@ SyncOptions Folder::initializeSyncOptions() const
     opt._newBigFolderSizeLimit = newFolderLimit.first ? newFolderLimit.second * 1000LL * 1000LL : -1; // convert from MB to B
     opt._confirmExternalStorage = cfgFile.confirmExternalStorage();
     opt._moveFilesToTrash = cfgFile.moveToTrash();
-    opt._syncFileTags = cfgFile.syncFileTags() && FileTags::isLocalStorageSupported();
+    opt._syncPersonalTags = cfgFile.syncPersonalTags() && FileTags::isLocalStorageSupported() && PersonalTags::isAvailable(account);
     opt._vfs = _vfs;
 
     const auto capsMaxConcurrentChunkUploads = account->capabilities().maxConcurrentChunkUploads();

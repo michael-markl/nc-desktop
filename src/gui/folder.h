@@ -489,6 +489,7 @@ private Q_SLOTS:
     void slotRunEtagJob();
     void etagRetrieved(const QByteArray &, const QDateTime &tp);
     void etagRetrievedFromSyncEngine(const QByteArray &, const QDateTime &time);
+    void probePersonalTagChanges();
 
     void rootFileIdReceivedFromSyncEngine(qint64 fileId, const QByteArray &instanceId);
 
@@ -584,6 +585,7 @@ private:
     SyncResult _syncResult;
     QScopedPointer<SyncEngine> _engine;
     QPointer<RequestEtagJob> _requestEtagJob;
+    QPointer<JsonApiJob> _personalTagsProbeJob;
     QByteArray _lastEtag;
     QElapsedTimer _timeSinceLastSyncDone;
     QElapsedTimer _timeSinceLastSyncStart;

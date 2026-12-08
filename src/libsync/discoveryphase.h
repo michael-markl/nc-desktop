@@ -6,7 +6,6 @@
 
 #pragma once
 
-#include "filetagsyncjob.h"
 #include "networkjobs.h"
 #include "syncoptions.h"
 #include "syncfileitem.h"
@@ -24,6 +23,7 @@
 #include <QWaitCondition>
 #include <QRunnable>
 #include <deque>
+#include <optional>
 
 class ExcludedFiles;
 
@@ -106,6 +106,7 @@ private:
     OCC::Vfs* _vfs;
     bool _fileSystemReliablePermissions = false;
     bool _readFileTags = false;
+
 public:
 };
 
@@ -131,11 +132,6 @@ public:
                                          QObject *parent = nullptr);
     // Specify that this is the root and we need to check the data-fingerprint
     void setIsRootPath() { _isRootPath = true; }
-    /** @brief Also request the tags of each entry. */
-    void setRequestFileTags(bool requestFileTags)
-    {
-        _requestFileTags = requestFileTags;
-    }
     void start();
     void abort();
     [[nodiscard]] bool isFileDropDetected() const;
@@ -175,7 +171,6 @@ private:
     bool _ignoredFirst = false;
     // Set to true if this is the root path and we need to check the data-fingerprint
     bool _isRootPath = false;
-    bool _requestFileTags = false;
     // If this directory is an external storage (The first item has 'M' in its permission)
     bool _isExternalStorage = false;
     // If this directory is e2ee
@@ -329,7 +324,8 @@ public:
 
     QStringList _listExclusiveFiles;
 
-    QVector<FileTagSyncJob::Candidate> _fileTagSyncCandidates;
+    /// Items whose local tags differ from their tag base; reconciled by PersonalTagSyncJob after propagation.
+    QStringList _personalTagCandidates;
 
     QStringList _forbiddenFilenames;
     QStringList _forbiddenBasenames;

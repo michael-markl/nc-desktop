@@ -178,8 +178,8 @@ public:
     [[nodiscard]] bool moveToTrash() const;
     void setMoveToTrash(bool);
 
-    /** If tags of files should be synchronized with the local filesystem, see doc/file-tag-synchronization.md */
-    [[nodiscard]] bool syncFileTags() const;
+    /** If personal tags should be synchronized with local file tags where the server has the personal tags app, see doc/personal-tags.md */
+    [[nodiscard]] bool syncPersonalTags() const;
 
     [[nodiscard]] bool showMainDialogAsNormalWindow() const;
 
@@ -370,7 +370,7 @@ public:
     static constexpr char notifyExistingFoldersOverLimitC[] = "notifyExistingFoldersOverLimit";
     static constexpr char stopSyncingExistingFoldersOverLimitC[] = "stopSyncingExistingFoldersOverLimit";
     static constexpr char moveToTrashC[] = "moveToTrash";
-    static constexpr char syncFileTagsC[] = "syncFileTags";
+    static constexpr char syncPersonalTagsC[] = "syncPersonalTags";
     static constexpr char updateChannelC[] = "updateChannel";
     static constexpr char autoUpdateCheckC[] = "autoUpdateCheck";
     static constexpr char skipUpdateCheckC[] = "skipUpdateCheck";

@@ -1566,6 +1566,58 @@ bool SyncJournalDb::getFileRecordsByFileId(const QByteArray &fileId, const std::
     return true;
 }
 
+bool SyncJournalDb::getFileRecordsByNumericFileId(qint64 numericFileId, const std::function<void(const SyncJournalFileRecord &)> &rowCallback)
+{
+    QMutexLocker locker(&_mutex);
+
+    if (numericFileId <= 0 || _metadataTableIsEmpty) {
+        return true;
+    }
+
+    if (!checkConnect()) {
+        return false;
+    }
+
+    // The server builds oc:id from the file ID padded to eight digits, followed by its instance ID.
+    // A range over that prefix uses the fileid index; longer IDs sharing the prefix are filtered below.
+    const auto prefix = QString::number(numericFileId).rightJustified(8, u'0').toUtf8();
+    const auto query = _queryManager.get(PreparedSqlQueryManager::GetFileRecordQueryByNumericFileId,
+                                         QByteArrayLiteral(GET_FILE_RECORD_QUERY " WHERE fileid >= ?1 AND fileid < ?2"),
+                                         _db);
+    if (!query) {
+        qCWarning(lcDb) << "database error:" << query->error();
+        return false;
+    }
+
+    query->bindValue(1, prefix);
+    query->bindValue(2, prefix + '~');
+
+    if (!query->exec()) {
+        qCWarning(lcDb) << "database error:" << query->error();
+        return false;
+    }
+
+    Q_FOREVER {
+        auto next = query->next();
+        if (!next.ok) {
+            qCWarning(lcDb) << "database error:" << query->error();
+            return false;
+        }
+
+        if (!next.hasData) {
+            break;
+        }
+
+        SyncJournalFileRecord rec;
+        fillFileRecordFromGetQuery(rec, *query);
+        if (rec.numericFileId().toLongLong() == numericFileId) {
+            rowCallback(rec);
+        }
+    }
+
+    return true;
+}
+
 bool SyncJournalDb::getFilesBelowPath(const QByteArray &path, const std::function<void(const SyncJournalFileRecord&)> &rowCallback)
 {
     QMutexLocker locker(&_mutex);

@@ -34,6 +34,7 @@ class SyncJournalFileRecord;
 class SyncJournalDb;
 class OwncloudPropagator;
 class ProcessDirectoryJob;
+class PersonalTagSyncJob;
 
 enum AnotherSyncNeeded {
     NoFollowUpSync,
@@ -336,7 +337,7 @@ private:
     bool _rootFileIdReceived = false;
     SyncJournalDb *_journal;
     std::unique_ptr<DiscoveryPhase> _discoveryPhase;
-    QPointer<FileTagSyncJob> _fileTagSyncJob;
+    QPointer<PersonalTagSyncJob> _personalTagSyncJob;
     QSharedPointer<OwncloudPropagator> _propagator;
 
     QSet<QString> _bulkUploadBlackList;

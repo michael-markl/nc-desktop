@@ -21,7 +21,7 @@ namespace OCC
  *
  * Linux keeps tags in the `user.xdg.tags` extended attribute, macOS in
  * `com.apple.metadata:_kMDItemUserTags`. Other platforms have no tag storage.
- * See doc/file-tag-synchronization.md.
+ * See doc/personal-tags.md.
  */
 namespace FileTags
 {
@@ -29,7 +29,7 @@ namespace FileTags
 /** @brief Whether this platform has local tag storage. */
 OWNCLOUDSYNC_EXPORT bool isLocalStorageSupported();
 
-/** @brief Sort and de-duplicate tag names; empty names are dropped. */
+/** @brief Convert tag names to Unicode NFC, sort and de-duplicate them; empty names are dropped. */
 OWNCLOUDSYNC_EXPORT QStringList normalized(QStringList tags);
 
 /** @brief Whether this platform can store @p tag unchanged in a local file. */
@@ -70,7 +70,7 @@ OWNCLOUDSYNC_EXPORT bool isStorableAsXdgTag(const QString &tag);
 /** @brief Whether @p tag survives a round trip through a macOS tag entry. */
 OWNCLOUDSYNC_EXPORT bool isStorableAsMacTag(const QString &tag);
 
-/** @brief Return the tag name of a macOS tag entry such as `Work\n4`. */
+/** @brief Return the tag name, in NFC, of a macOS tag entry such as `Work\n4`. */
 OWNCLOUDSYNC_EXPORT QString tagNameFromMacEntry(const QString &entry);
 
 /**

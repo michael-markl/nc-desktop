@@ -713,6 +713,42 @@ private Q_SLOTS:
         }
     }
 
+    void testGetFileRecordsByNumericFileId()
+    {
+        const auto makeRecord = [this](const QByteArray &path, const QByteArray &fileId) {
+            auto record = SyncJournalFileRecord{};
+            record._path = path;
+            record._fileId = fileId;
+            record._modtime = QDateTime::currentSecsSinceEpoch();
+            record._type = ItemTypeFile;
+            record._etag = "etag"_ba;
+            QVERIFY(_db.setFileRecord(record));
+        };
+        makeRecord("numeric/forty-two"_ba, "00000042ocinstance"_ba);
+        makeRecord("numeric/four-hundred-twenty"_ba, "00000420ocinstance"_ba);
+        makeRecord("numeric/forty-two-digit-instance"_ba, "00000042123abc"_ba);
+        makeRecord("numeric/large"_ba, "123456789012ocinstance"_ba);
+
+        const auto pathsFor = [this](qint64 fileId) {
+            auto paths = QStringList{};
+            if (!_db.getFileRecordsByNumericFileId(fileId, [&paths](const SyncJournalFileRecord &record) {
+                    paths.append(record.path());
+                })) {
+                paths.append(u"<query failed>"_s);
+            }
+            paths.sort();
+            return paths;
+        };
+
+        QCOMPARE(pathsFor(42), (QStringList{u"numeric/forty-two"_s, u"numeric/forty-two-digit-instance"_s}));
+        QCOMPARE(pathsFor(420), QStringList{u"numeric/four-hundred-twenty"_s});
+        QCOMPARE(pathsFor(123456789012), QStringList{u"numeric/large"_s});
+        // Neither a longer ID nor the instance ID's digits make a match.
+        QCOMPARE(pathsFor(4), QStringList{});
+        QCOMPARE(pathsFor(42123), QStringList{});
+        QCOMPARE(pathsFor(43), QStringList{});
+    }
+
     void testHasFileIdsWithDigitLeadingInstanceId_data()
     {
         QTest::addColumn<QByteArray>("instanceId");

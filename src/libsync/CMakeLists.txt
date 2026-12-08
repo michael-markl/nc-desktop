@@ -57,10 +57,12 @@ set(libsync_SRCS
     filesystem.cpp
     filetags.h
     filetags.cpp
-    filetagreconciler.h
-    filetagreconciler.cpp
-    filetagsyncjob.h
-    filetagsyncjob.cpp
+    personaltags.h
+    personaltags.cpp
+    personaltagreconciler.h
+    personaltagreconciler.cpp
+    personaltagsyncjob.h
+    personaltagsyncjob.cpp
     helpers.cpp
     httplogger.h
     httplogger.cpp

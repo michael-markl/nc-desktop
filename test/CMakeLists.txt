@@ -15,6 +15,7 @@ find_package(Qt${QT_VERSION_MAJOR} ${REQUIRED_QT_VERSION} REQUIRED COMPONENTS Qu
 add_library(testutils
   STATIC
   syncenginetestutils.cpp
+  fakepersonaltagsserver.cpp
   pushnotificationstestutils.cpp
   themeutils.cpp
   testhelper.cpp
@@ -77,7 +78,7 @@ add_dependencies(SyncVirtualFilesTest nextcloudsync_vfs_suffix)
 nextcloud_add_test(SyncMove)
 nextcloud_add_test(SyncDelete)
 nextcloud_add_test(SyncConflict)
-nextcloud_add_test(SyncFileTags)
+nextcloud_add_test(SyncPersonalTags)
 nextcloud_add_test(SyncFileStatusTracker)
 nextcloud_add_test(Download)
 nextcloud_add_test(ChunkingNg)

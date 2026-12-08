@@ -360,6 +360,16 @@ QUrl Capabilities::pushNotificationsWebSocketUrl() const
     return QUrl(websocket);
 }
 
+int Capabilities::personalTagsApiVersion() const
+{
+    return _capabilities["personal_tags"].toMap()["api-version"].toInt();
+}
+
+QString Capabilities::personalTagsPushMessage() const
+{
+    return _capabilities["personal_tags"].toMap()["push-message"].toString();
+}
+
 bool Capabilities::chunkingParallelUploadDisabled() const
 {
     return _capabilities["dav"].toMap()["chunkingParallelUploadDisabled"].toBool();

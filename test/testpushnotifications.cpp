@@ -54,6 +54,8 @@ bool failThreeAuthenticationAttempts(FakeWebSocketServer &fakeServer, OCC::Accou
     return true;
 }
 
+using namespace Qt::StringLiterals;
+
 class TestPushNotifications : public QObject
 {
     Q_OBJECT
@@ -154,6 +156,31 @@ private Q_SLOTS:
         QVERIFY(verifyCalledOnceWithAccount(filesChangedSpy, account));
         const QList<QVariant> expected = {1,2,3,5,8,13,21,34,55,89,144};
         QCOMPARE(filesChangedSpy.at(0).at(1).toList(), expected);
+    }
+
+    void testOnWebSocketTextMessageReceived_personalTagsMessage_emitPersonalTagsChanged()
+    {
+        FakeWebSocketServer fakeServer;
+        auto account = FakeWebSocketServer::createAccount();
+        const auto socket = fakeServer.authenticateAccount(account);
+        QVERIFY(socket);
+        QSignalSpy personalTagsSpy(account->pushNotifications(), &OCC::PushNotifications::personalTagsChanged);
+        QSignalSpy filesChangedSpy(account->pushNotifications(), &OCC::PushNotifications::filesChanged);
+
+        // notify_push sends custom messages with their JSON body after a space.
+        socket->sendTextMessage(u"personal_tags_changed {\"revision\":7}"_s);
+        QVERIFY(personalTagsSpy.wait());
+        QVERIFY(verifyCalledOnceWithAccount(personalTagsSpy, account));
+
+        socket->sendTextMessage(u"personal_tags_changed"_s);
+        QVERIFY(personalTagsSpy.wait());
+        QCOMPARE(personalTagsSpy.count(), 2);
+
+        // A message that only starts with the same characters is another message.
+        socket->sendTextMessage(u"personal_tags_changed_elsewhere"_s);
+        socket->sendTextMessage(u"notify_file"_s);
+        QVERIFY(filesChangedSpy.wait());
+        QCOMPARE(personalTagsSpy.count(), 2);
     }
 
     void testOnWebSocketTextMessageReceived_notifyActivityMessage_emitNotification()

@@ -22,7 +22,7 @@ namespace OCC {
 FolderWatcherPrivate::FolderWatcherPrivate(FolderWatcher *p, const QString &path)
     : _parent(p)
     , _folder(path)
-    , _watchTagChanges(ConfigFile().syncFileTags())
+    , _watchTagChanges(ConfigFile().syncPersonalTags())
 {
     this->startWatching();
 }

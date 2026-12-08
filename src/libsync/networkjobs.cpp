@@ -13,7 +13,6 @@
 
 #include "creds/abstractcredentials.h"
 #include "creds/httpcredentials.h"
-#include "filetags.h"
 #include "configfile.h"
 
 #include <QJsonDocument>
@@ -27,7 +26,6 @@
 #include <QBuffer>
 #include <QXmlStreamReader>
 #include <QDomDocument>
-#include <QJsonArray>
 #include <QStringList>
 #include <QStack>
 #include <QTimer>
@@ -203,41 +201,6 @@ static QString readContentsAsString(QXmlStreamReader &reader)
     return result;
 }
 
-// Reads the text of each child element of a tag list property and returns the names as a JSON array.
-static QString readTagNamesAsJson(QXmlStreamReader &reader)
-{
-    auto names = QJsonArray{};
-    auto currentName = QString{};
-    auto level = 0;
-    while (!reader.atEnd()) {
-        const auto type = reader.readNext();
-        if (type == QXmlStreamReader::StartElement) {
-            if (++level == 1) {
-                currentName.clear();
-            }
-        } else if (type == QXmlStreamReader::Characters && level > 0) {
-            currentName += reader.text();
-        } else if (type == QXmlStreamReader::EndElement) {
-            if (level == 0) {
-                break;
-            }
-            if (level-- == 1) {
-                names.append(currentName);
-            }
-        }
-    }
-    return QString::fromUtf8(QJsonDocument(names).toJson(QJsonDocument::Compact));
-}
-
-static QStringList tagNamesFromJson(const QString &json)
-{
-    auto names = QStringList{};
-    const auto array = QJsonDocument::fromJson(json.toUtf8()).array();
-    for (const auto &value : array) {
-        names.append(value.toString());
-    }
-    return names;
-}
 
 LsColXMLParser::LsColXMLParser() = default;
 
@@ -293,9 +256,7 @@ bool LsColXMLParser::parse(const QByteArray &xml, QHash<QString, ExtraFolderInfo
 
         if (type == QXmlStreamReader::StartElement && insidePropstat && insideProp) {
             // All those elements are properties
-            const auto isTagList = (name == "tags"_L1 && reader.namespaceUri() == "http://owncloud.org/ns"_L1)
-                || (name == "system-tags"_L1 && reader.namespaceUri() == "http://nextcloud.org/ns"_L1);
-            QString propertyContent = isTagList ? readTagNamesAsJson(reader) : readContentsAsString(reader);
+            QString propertyContent = readContentsAsString(reader);
             if (name == QLatin1String("resourcetype") && propertyContent.contains("collection")) {
                 folders.append(currentHref);
             } else if (name == QLatin1String("size")) {
@@ -515,11 +476,6 @@ void LsColJob::propertyMapToRemoteInfo(const QMap<QString, QString> &map, Remote
 
     if (result.isDirectory && map.contains("size"_L1)) {
         result.sizeOfFolder = map.value("size"_L1).toInt();
-    }
-
-    // Without oc:tags the client cannot write tags, so the remote tags count as unknown.
-    if (map.contains("tags"_L1)) {
-        result.tags = FileTags::normalized(tagNamesFromJson(map.value("tags"_L1)) + tagNamesFromJson(map.value("system-tags"_L1)));
     }
 
     if (result.isDirectory && map.contains(FolderQuota::usedBytesC) && map.contains(FolderQuota::availableBytesC)) {
@@ -1103,29 +1059,7 @@ bool ProppatchJob::finished()
     int http_result_code = reply()->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 
     if (http_result_code == 207) {
-        // A multi-status response reports each property separately; any non-2xx status means it was not set.
-        auto allPropertiesSet = true;
-        QXmlStreamReader reader(reply()->readAll());
-        while (!reader.atEnd()) {
-            if (reader.readNext() == QXmlStreamReader::StartElement && reader.namespaceUri() == "DAV:"_L1 && reader.name() == "status"_L1) {
-                const auto statusParts = reader.readElementText().split(u' ');
-                const auto statusCode = statusParts.size() > 1 ? statusParts.at(1).toInt() : 0;
-                if (statusCode < 200 || statusCode > 299) {
-                    allPropertiesSet = false;
-                }
-            }
-        }
-        if (reader.hasError()) {
-            qCWarning(lcProppatchJob) << "Cannot parse PROPPATCH response:" << reader.errorString();
-            allPropertiesSet = false;
-        }
-
-        if (allPropertiesSet) {
-            Q_EMIT success();
-        } else {
-            qCWarning(lcProppatchJob) << "Server did not set all properties";
-            Q_EMIT finishedWithError();
-        }
+        Q_EMIT success();
     } else {
         qCWarning(lcProppatchJob) << "*not* successful, http result code is" << http_result_code
                                   << (http_result_code == 302 ? reply()->header(QNetworkRequest::LocationHeader).toString() : QLatin1String(""));
@@ -1428,6 +1362,8 @@ QByteArray SimpleApiJob::verbToString() const
         return "PUT";
     case Verb::Delete:
         return "DELETE";
+    case Verb::Patch:
+        return "PATCH";
     }
     return "GET";
 }
@@ -1444,6 +1380,10 @@ SimpleApiJob::Verb SimpleApiJob::stringToVerb(const QString &verb) const
 
     if (verb == QStringLiteral("DELETE")) {
         return Verb::Delete;
+    }
+
+    if (verb == "PATCH"_L1) {
+        return Verb::Patch;
     }
 
     return Verb::Get;
