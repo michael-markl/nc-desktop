@@ -75,7 +75,7 @@ The metadata database of each sync folder keeps:
 
 Only tag synchronization writes the base, through `SyncJournalDb::setFileTagBase()`. `SyncJournalDb::setFileRecord()` replaces the whole row for other reasons (an upload, a download, a metadata update) and copies the stored base into the new row instead of taking it from the in-memory record. A propagation step therefore cannot overwrite a newer base with an older value.
 
-The feed reports numeric file IDs. `SyncJournalDb::getFileRecordsByNumericFileId()` finds the records of one through the index on the `fileid` column: the stored `oc:id` starts with the numeric ID padded to eight digits, followed by the instance ID.
+The feed reports numeric file IDs. The job turns one into the `oc:id` the journal stores (the ID padded to eight digits, followed by the server's instance ID) and finds its records with `SyncJournalDb::getFileRecordsByFileId()`. The sync engine takes the instance ID from the root folder's `oc:id` in each sync run's listing; without it, the job ignores the feed for that run and keeps the stored revision.
 
 ## Sync run integration
 
@@ -182,7 +182,7 @@ The tests check each of these:
 
 - `test/testfiletags.cpp` covers the reconcile rules (every row of the table, unknown base, tags that are not manageable or not storable locally, the lost-tags guard, base updates after partial failure, and an exhaustive check of the invariants for every combination of three tags), the Linux and macOS attribute encodings including color preservation, and real `user.xdg.tags` reads and writes on Linux.
 - `test/testsyncpersonaltags.cpp` runs whole sync runs against `FakePersonalTagsServer`, an in-memory version of the app's API: local and remote additions and removals without ETag changes, concurrent changes, feed paging, a purged feed, failed feed, lookup and `PATCH` requests, inaccessible files, a sync folder below the server root, directories, downloads that keep local tags, the change probe, and the switched-off case.
-- `test/testsyncjournaldb.cpp`, `test/testcapabilities.cpp` and `test/testpushnotifications.cpp` cover the numeric file ID lookup, the capability and the push message.
+- `test/testcapabilities.cpp` and `test/testpushnotifications.cpp` cover the capability and the push message.
 
 ## Validating on a live server
 

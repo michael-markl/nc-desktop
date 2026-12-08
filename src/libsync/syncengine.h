@@ -335,6 +335,8 @@ private:
     QString _remotePath;
     QByteArray _remoteRootEtag;
     bool _rootFileIdReceived = false;
+    /// The server's instance ID from the latest root listing; the part of `oc:id` after the file ID.
+    QByteArray _instanceId;
     SyncJournalDb *_journal;
     std::unique_ptr<DiscoveryPhase> _discoveryPhase;
     QPointer<PersonalTagSyncJob> _personalTagSyncJob;

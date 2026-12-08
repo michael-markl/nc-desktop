@@ -52,6 +52,7 @@ QJsonObject ocsData(const QJsonDocument &json)
 PersonalTagSyncJob::PersonalTagSyncJob(AccountPtr account,
                                        SyncJournalDb *journal,
                                        const QString &localPath,
+                                       const QByteArray &instanceId,
                                        const QStringList &localCandidates,
                                        const QSet<QString> &transferredPaths,
                                        QObject *parent)
@@ -59,6 +60,7 @@ PersonalTagSyncJob::PersonalTagSyncJob(AccountPtr account,
     , _account(std::move(account))
     , _journal(journal)
     , _localPath(localPath)
+    , _instanceId(instanceId)
     , _localCandidates(localCandidates)
     , _transferredPaths(transferredPaths)
 {
@@ -151,13 +153,20 @@ void PersonalTagSyncJob::collectCandidates()
         _candidates.append({record.path(), record.numericFileId().toLongLong(), std::move(remoteTags), feedRevision});
     };
 
-    for (auto it = _feedTags.cbegin(); it != _feedTags.cend(); ++it) {
-        const auto fileId = it.key();
-        const auto tags = it.value();
-        if (!_journal->getFileRecordsByNumericFileId(fileId, [&](const SyncJournalFileRecord &record) {
-                add(record, tags, _feedRevisions.value(fileId));
-            })) {
-            qCWarning(lcPersonalTagSync) << "Cannot look up file" << fileId << "in the journal";
+    if (_instanceId.isEmpty() && !_feedTags.isEmpty()) {
+        // Without it, feed entries cannot be matched to records; keep the revision so they are fetched again.
+        qCWarning(lcPersonalTagSync) << "The server's instance ID is unknown, ignoring the change feed";
+        _feedFailed = true;
+    } else {
+        for (auto it = _feedTags.cbegin(); it != _feedTags.cend(); ++it) {
+            const auto fileId = it.key();
+            const auto tags = it.value();
+            const auto davFileId = SyncJournalDb::formatDavFileIdPrefix(fileId) + _instanceId;
+            if (!_journal->getFileRecordsByFileId(davFileId, [&](const SyncJournalFileRecord &record) {
+                    add(record, tags, _feedRevisions.value(fileId));
+                })) {
+                qCWarning(lcPersonalTagSync) << "Cannot look up file" << fileId << "in the journal";
+            }
         }
     }
     for (const auto &path : std::as_const(_localCandidates)) {

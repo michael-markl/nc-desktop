@@ -100,7 +100,6 @@ public:
         FileUpdateInvalidEncryptionStatus,
         HasFileIdQuery,
         SetFileTagBaseQuery,
-        GetFileRecordQueryByNumericFileId,
 
         PreparedQueryCount
     };

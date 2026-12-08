@@ -801,6 +801,9 @@ void SyncEngine::slotRootEtagReceived(const QByteArray &e, const QDateTime &time
 
 void SyncEngine::slotRootFileIdReceived(qint64 fileId, const QByteArray &instanceId)
 {
+    if (fileId > 0) {
+        _instanceId = instanceId;
+    }
     if (_rootFileIdReceived || fileId <= 0) {
         return;
     }
@@ -937,7 +940,13 @@ void SyncEngine::slotPropagationFinished(OCC::SyncFileItem::Status status)
     }
 
     _personalTagSyncJob =
-        new PersonalTagSyncJob(_account, _journal, _discoveryPhase->_localDir, _discoveryPhase->_personalTagCandidates, transferredPaths, this);
+        new PersonalTagSyncJob(_account,
+                               _journal,
+                               _discoveryPhase->_localDir,
+                               _instanceId,
+                               _discoveryPhase->_personalTagCandidates,
+                               transferredPaths,
+                               this);
     connect(_personalTagSyncJob.data(), &PersonalTagSyncJob::finished, this, [this, status] {
         const auto aborted = _personalTagSyncJob->isAborted();
         _personalTagSyncJob->deleteLater();

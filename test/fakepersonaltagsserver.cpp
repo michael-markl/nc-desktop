@@ -84,7 +84,7 @@ QNetworkReply *FakePersonalTagsServer::handle(QNetworkAccessManager::Operation o
     const auto endpoint = path.mid(prefixIndex + apiPrefix.size());
     const auto verb = op == QNetworkAccessManager::CustomOperation ? request.attribute(QNetworkRequest::CustomVerbAttribute).toByteArray()
                                                                    : QByteArray{op == QNetworkAccessManager::PostOperation ? "POST" : "GET"};
-    const auto body = outgoingData ? QJsonDocument::fromJson(outgoingData->readAll()).object() : QJsonObject{};
+    const auto body = outgoingData ? QJsonDocument::fromJson(outgoingData->peek(outgoingData->bytesAvailable())).object() : QJsonObject{};
 
     if (endpoint == "changes"_L1 && verb == "GET") {
         return changes(op, request, parent);

@@ -41,12 +41,14 @@ class OWNCLOUDSYNC_EXPORT PersonalTagSyncJob : public QObject
 public:
     /**
      * @param localPath Absolute path of the sync folder, ending with '/'.
+     * @param instanceId The server's instance ID, which completes a file ID to an `oc:id`.
      * @param localCandidates Paths whose local tags differ from their tag base.
      * @param transferredPaths Files uploaded or downloaded in this sync run.
      */
     PersonalTagSyncJob(AccountPtr account,
                        SyncJournalDb *journal,
                        const QString &localPath,
+                       const QByteArray &instanceId,
                        const QStringList &localCandidates,
                        const QSet<QString> &transferredPaths,
                        QObject *parent = nullptr);
@@ -87,6 +89,7 @@ private:
     AccountPtr _account;
     SyncJournalDb *_journal;
     QString _localPath;
+    QByteArray _instanceId;
     QStringList _localCandidates;
     QSet<QString> _transferredPaths;
 
