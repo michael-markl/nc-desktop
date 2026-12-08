@@ -249,7 +249,8 @@ private:
      * the log out triggers the check (loads app password -> create request)
      */
     RemoteWipe *_remoteWipe = nullptr;
-    PersonalTagSyncStatus *_personalTagSyncStatus = nullptr;
+    /// Created on first use, from the account the state has then.
+    mutable PersonalTagSyncStatus *_personalTagSyncStatus = nullptr;
 
     /**
      * Holds the App names and URLs available on the server

@@ -47,7 +47,6 @@ AccountState::AccountState(const AccountPtr &account)
     , _termsOfServiceChecker(_account)
     , _maintenanceToConnectedDelay(60000 + (QRandomGenerator::global()->generate() % (4 * 60000))) // 1-5min delay
     , _remoteWipe(new RemoteWipe(_account))
-    , _personalTagSyncStatus(new PersonalTagSyncStatus(_account, this))
     , _isDesktopNotificationsAllowed(true)
 {
     qRegisterMetaType<AccountState *>("AccountState*");
@@ -102,6 +101,9 @@ AccountPtr AccountState::account() const
 
 PersonalTagSyncStatus *AccountState::personalTagSyncStatus() const
 {
+    if (!_personalTagSyncStatus) {
+        _personalTagSyncStatus = new PersonalTagSyncStatus(_account, const_cast<AccountState *>(this));
+    }
     return _personalTagSyncStatus;
 }
 
