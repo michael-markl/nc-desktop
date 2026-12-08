@@ -29,7 +29,7 @@ Non-goals:
 
 ### Server side
 
-The personal tags app keeps a set of tags per user and file, stored case-sensitively in Unicode NFC. A tag is at most 255 bytes of UTF-8 and contains no line break or NUL character. The app announces itself with the capability
+The personal tags app keeps a set of tags per user and file, stored case-sensitively in Unicode NFC. A tag is at most 255 bytes of UTF-8 and contains no line break, NUL character or comma; commas are excluded because `user.xdg.tags` is a comma-separated list. The app announces itself with the capability
 
 ```json
 "personal_tags": {"api-version": 1, "notify-push": true, "push-message": "personal_tags_changed"}
@@ -62,9 +62,9 @@ Tag names read from either attribute are converted to NFC, so a name that macOS 
 A tag is *storable locally* when the platform can represent it without changing it:
 
 - it is not empty and contains no line break;
-- on Linux, it contains no comma and has no leading or trailing whitespace.
+- on Linux, it has no leading or trailing whitespace, which `user.xdg.tags` trims.
 
-A tag is *manageable* when the server accepts it (see above). A local tag that is not manageable stays on the local file and is never sent; a remote tag that is not storable locally is never written to the local file, and its absence there is never treated as a local removal.
+A tag is *manageable* when the server accepts it (see above). A local tag that is not manageable, such as a Finder tag with a comma, stays on the local file and is never sent; a remote tag that is not storable locally is never written to the local file, and its absence there is never treated as a local removal.
 
 ## Data model
 

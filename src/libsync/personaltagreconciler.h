@@ -58,7 +58,7 @@ public:
         }
     };
 
-    /// Whether the server accepts @p tag: not empty, at most 255 bytes of UTF-8 in NFC, no line breaks or NUL.
+    /// Whether the server accepts @p tag: not empty, at most 255 bytes of UTF-8 in NFC, no line breaks, NUL or commas.
     [[nodiscard]] static bool isManageable(const QString &tag);
 
     /// Whether the known sides differ from the base; a side that is std::nullopt was not observed.

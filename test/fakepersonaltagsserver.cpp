@@ -166,7 +166,7 @@ FakePersonalTagsServer::patch(QNetworkAccessManager::Operation op, const QNetwor
     const auto add = toStringList(body.value("add"_L1));
     const auto remove = toStringList(body.value("remove"_L1));
     for (const auto &tag : add) {
-        if (remove.contains(tag)) {
+        if (remove.contains(tag) || tag.contains(u',')) {
             return new FakeErrorReply(op, request, parent, httpBadRequest);
         }
     }

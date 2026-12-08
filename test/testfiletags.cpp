@@ -167,6 +167,10 @@ private Q_SLOTS:
         QVERIFY(!PersonalTagReconciler::isManageable(u"a\nb"_s));
         QVERIFY(!PersonalTagReconciler::isManageable(u"a\rb"_s));
         QVERIFY(!PersonalTagReconciler::isManageable(u"a"_s + QChar::Null));
+        QVERIFY(!PersonalTagReconciler::isManageable(u"a,b"_s));
+        QVERIFY(!PersonalTagReconciler::isManageable(u","_s));
+        // Only the ASCII comma is excluded.
+        QVERIFY(PersonalTagReconciler::isManageable(u"a\uFF0Cb"_s));
     }
 
     void testNeedsReconcile()
@@ -188,12 +192,13 @@ private Q_SLOTS:
         QVERIFY(PersonalTagReconciler::needsReconcile(none, t, t, storableEverywhere));
 
         // A tag of the base the local side cannot store is not a local difference.
-        const auto comma = QStringList{u"a,b"_s};
-        QVERIFY(!PersonalTagReconciler::needsReconcile(comma, none, comma, FileTags::isStorableAsXdgTag));
-        QVERIFY(!PersonalTagReconciler::needsReconcile(comma, none, unknown, FileTags::isStorableAsXdgTag));
+        const auto padded = QStringList{u" padded "_s};
+        QVERIFY(!PersonalTagReconciler::needsReconcile(padded, none, padded, FileTags::isStorableAsXdgTag));
+        QVERIFY(!PersonalTagReconciler::needsReconcile(padded, none, unknown, FileTags::isStorableAsXdgTag));
 
         // Tags the server cannot hold are ignored.
         QVERIFY(!PersonalTagReconciler::needsReconcile(none, QStringList{u"a\nb"_s}, none, storableEverywhere));
+        QVERIFY(!PersonalTagReconciler::needsReconcile(none, QStringList{u"red,blue"_s}, none, storableEverywhere));
     }
 
     void testPlanTable_data()
@@ -274,30 +279,36 @@ private Q_SLOTS:
         QCOMPARE(plan.newLocalTags, OptionalTags(FileTags::normalized({odd, u"a"_s, u"b"_s})));
         QVERIFY(!plan.changesRemote());
 
-        // A local tag the platform cannot store is kept on the local file, and others are added around it.
-        plan = planFor(QStringList{}, {u"x,y"_s, u"a"_s}, {u"b"_s}, FileTags::isStorableAsXdgTag);
+        // A Finder tag with a comma stays local, and others are added around it.
+        plan = planFor(QStringList{}, {u"x,y"_s, u"a"_s}, {u"b"_s}, FileTags::isStorableAsMacTag);
         QCOMPARE(plan.newLocalTags, OptionalTags(FileTags::normalized({u"x,y"_s, u"a"_s, u"b"_s})));
         QCOMPARE(plan.remoteAdd, QStringList{u"a"_s});
         QVERIFY(plan.remoteRemove.isEmpty());
+
+        // Removing it locally changes nothing on the server.
+        plan = planFor(QStringList{u"a"_s, u"b"_s}, {u"a"_s, u"b"_s}, {u"a"_s, u"b"_s}, FileTags::isStorableAsMacTag);
+        QVERIFY(!plan.newLocalTags);
+        QVERIFY(!plan.changesRemote());
     }
 
     void testTagsNotStorableLocally()
     {
-        const auto comma = u"one,two"_s;
+        // Linux trims the entries of user.xdg.tags.
+        const auto padded = u" padded "_s;
 
         // Never written locally and never treated as a local removal.
-        auto plan = planFor(QStringList{comma}, {}, {comma}, FileTags::isStorableAsXdgTag);
-        QCOMPARE(plan.result, QStringList{comma});
+        auto plan = planFor(QStringList{padded}, {}, {padded}, FileTags::isStorableAsXdgTag);
+        QCOMPARE(plan.result, QStringList{padded});
         QVERIFY(!plan.newLocalTags);
         QVERIFY(!plan.changesRemote());
 
-        plan = planFor({}, {u"a"_s}, {comma}, FileTags::isStorableAsXdgTag);
+        plan = planFor({}, {u"a"_s}, {padded}, FileTags::isStorableAsXdgTag);
         QVERIFY(!plan.newLocalTags);
         QCOMPARE(plan.remoteAdd, QStringList{u"a"_s});
         QVERIFY(plan.remoteRemove.isEmpty());
 
         // Removed remotely: it simply disappears from the result.
-        plan = planFor(QStringList{comma}, {}, {}, FileTags::isStorableAsXdgTag);
+        plan = planFor(QStringList{padded}, {}, {}, FileTags::isStorableAsXdgTag);
         QCOMPARE(plan.result, QStringList{});
         QVERIFY(!plan.newLocalTags);
         QVERIFY(!plan.changesRemote());
@@ -344,17 +355,18 @@ private Q_SLOTS:
         QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{}, {a}, {a, b}, storableEverywhere), QStringList{a});
 
         // A remote tag the local side cannot store counts as present on both sides.
-        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{}, {a}, {a, u"x,y"_s}, FileTags::isStorableAsXdgTag), FileTags::normalized({a, u"x,y"_s}));
+        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{}, {a}, {a, u" padded "_s}, FileTags::isStorableAsXdgTag),
+                 FileTags::normalized({a, u" padded "_s}));
 
         // Once removed remotely, such a tag leaves the base, so it is not reported as removed again.
-        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{a, u"x,y"_s}, {a}, {a}, FileTags::isStorableAsXdgTag), QStringList{a});
+        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{a, u" padded "_s}, {a}, {a}, FileTags::isStorableAsXdgTag), QStringList{a});
     }
 
     // Checks the safety invariants for every combination of three tags, one of which the local side
     // cannot store, in local, remote and base, with and without a content transfer.
     void testInvariantsExhaustively()
     {
-        const auto unstorable = u"x,y"_s;
+        const auto unstorable = u" padded "_s;
         const auto universe = QStringList{u"a"_s, u"b"_s, unstorable};
         auto subsets = QList<QStringList>{};
         for (auto mask = 0; mask < (1 << universe.size()); ++mask) {
