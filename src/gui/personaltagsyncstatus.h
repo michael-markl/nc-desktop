@@ -1,0 +1,67 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#pragma once
+
+#include "accountfwd.h"
+#include "personaltagsyncresult.h"
+
+#include <QHash>
+#include <QObject>
+#include <QString>
+
+namespace OCC
+{
+
+/**
+ * @brief The state of personal tag synchronization for one account, combined from its sync folders.
+ *
+ * Each sync folder reports the result of its latest run; the status shows the newest run and
+ * whether any folder's latest run had problems.
+ */
+class PersonalTagSyncStatus : public QObject
+{
+    Q_OBJECT
+
+public:
+    enum class State {
+        /// The server has no compatible personal tags app, or this computer cannot store local tags.
+        Unavailable,
+        /// The user turned synchronization off for the account.
+        Disabled,
+        /// Synchronization is on, but no folder has reported a run yet.
+        Waiting,
+        /// The latest run of every folder succeeded.
+        Synchronized,
+        /// The latest run of some folder could not synchronize everything.
+        Problems,
+    };
+    Q_ENUM(State)
+
+    explicit PersonalTagSyncStatus(AccountPtr account, QObject *parent = nullptr);
+
+    [[nodiscard]] State state() const;
+
+    /// Whether the account can synchronize personal tags on this computer, enabled or not.
+    [[nodiscard]] bool isAvailable() const;
+
+    /// A short description of the state for the account settings.
+    [[nodiscard]] QString text() const;
+
+    /// Records the latest run of the sync folder @p folderId.
+    void setFolderResult(const QString &folderId, const PersonalTagSyncResult &result);
+
+    /// Forgets the sync folder @p folderId, for example after it was removed.
+    void removeFolder(const QString &folderId);
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    AccountPtr _account;
+    QHash<QString, PersonalTagSyncResult> _folderResults;
+};
+
+}

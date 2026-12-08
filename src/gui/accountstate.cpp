@@ -8,6 +8,7 @@
 
 #include "accountmanager.h"
 #include "remotewipe.h"
+#include "personaltagsyncstatus.h"
 #include "account.h"
 #include "creds/abstractcredentials.h"
 #include "creds/httpcredentials.h"
@@ -46,6 +47,7 @@ AccountState::AccountState(const AccountPtr &account)
     , _termsOfServiceChecker(_account)
     , _maintenanceToConnectedDelay(60000 + (QRandomGenerator::global()->generate() % (4 * 60000))) // 1-5min delay
     , _remoteWipe(new RemoteWipe(_account))
+    , _personalTagSyncStatus(new PersonalTagSyncStatus(_account, this))
     , _isDesktopNotificationsAllowed(true)
 {
     qRegisterMetaType<AccountState *>("AccountState*");
@@ -96,6 +98,11 @@ AccountState::~AccountState() = default;
 AccountPtr AccountState::account() const
 {
     return _account;
+}
+
+PersonalTagSyncStatus *AccountState::personalTagSyncStatus() const
+{
+    return _personalTagSyncStatus;
 }
 
 AccountState::ConnectionStatus AccountState::connectionStatus() const

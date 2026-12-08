@@ -492,6 +492,64 @@ private Q_SLOTS:
         QCOMPARE(localTags(fakeFolder, u"B"_s), QStringList{u"remote folder"_s});
     }
 
+    void testRunResultsAreReported()
+    {
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        FakePersonalTagsServer server;
+        setUp(fakeFolder, server);
+        QSignalSpy spy(&fakeFolder.syncEngine(), &SyncEngine::personalTagSyncFinished);
+        const auto lastResult = [&spy] {
+            return spy.constLast().constFirst().value<PersonalTagSyncResult>();
+        };
+
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(spy.size(), 1);
+        QVERIFY(lastResult().finishedAt.isValid());
+        QCOMPARE(lastResult().localChanges, 0);
+        QCOMPARE(lastResult().remoteChanges, 0);
+        QVERIFY(!lastResult().hasProblems());
+
+        // One file changed locally, two on the server.
+        setLocalTags(fakeFolder, u"A/a1"_s, {u"local"_s});
+        server.setTags(fileId(fakeFolder, u"B/b1"_s), {u"remote"_s});
+        server.setTags(fileId(fakeFolder, u"B/b2"_s), {u"remote"_s});
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(lastResult().remoteChanges, 1);
+        QCOMPARE(lastResult().localChanges, 2);
+        QVERIFY(!lastResult().hasProblems());
+
+        server.failPatchWith = 500;
+        setLocalTags(fakeFolder, u"A/a2"_s, {u"x"_s});
+        setLocalTags(fakeFolder, u"A/a1"_s, {u"local"_s, u"more"_s});
+        fakeFolder.syncOnce();
+        QCOMPARE(lastResult().failedItems, 2);
+        QVERIFY(!lastResult().requestFailed);
+        QVERIFY(lastResult().hasProblems());
+
+        server.failPatchWith = 0;
+        server.failChangesWith = 503;
+        QVERIFY(fakeFolder.syncOnce());
+        QVERIFY(lastResult().requestFailed);
+        QCOMPARE(lastResult().failedItems, 0);
+        QCOMPARE(lastResult().remoteChanges, 2);
+
+        server.failChangesWith = 0;
+        server.failLookupWith = 500;
+        setLocalTags(fakeFolder, u"C/c1"_s, {u"lookup"_s});
+        QVERIFY(fakeFolder.syncOnce());
+        QVERIFY(lastResult().requestFailed);
+    }
+
+    void testDisabledSyncReportsNothing()
+    {
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        FakePersonalTagsServer server;
+        setUp(fakeFolder, server, false);
+        QSignalSpy spy(&fakeFolder.syncEngine(), &SyncEngine::personalTagSyncFinished);
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(spy.size(), 0);
+    }
+
     void testProbeChanges()
     {
         FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};

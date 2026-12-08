@@ -949,6 +949,9 @@ void SyncEngine::slotPropagationFinished(OCC::SyncFileItem::Status status)
                                this);
     connect(_personalTagSyncJob.data(), &PersonalTagSyncJob::finished, this, [this, status] {
         const auto aborted = _personalTagSyncJob->isAborted();
+        if (!aborted) {
+            Q_EMIT personalTagSyncFinished(_personalTagSyncJob->result());
+        }
         _personalTagSyncJob->deleteLater();
         _personalTagSyncJob.clear();
         finishPropagation(aborted ? SyncFileItem::NormalError : status);

@@ -83,7 +83,7 @@ Tag synchronization runs when all of these hold:
 
 - the server's capabilities announce API version 1 of the app (`PersonalTags::isAvailable()`);
 - the platform can store local tags;
-- `syncPersonalTags` in the `[General]` section of the configuration file is not `false`.
+- the user has not turned it off for the account (`Account::syncPersonalTags()`, saved as `syncPersonalTags` in the account's section of the configuration file).
 
 These reach the engine as `SyncOptions::_syncPersonalTags`. When it is off, no extended attributes are read or written and no request to the app is sent.
 
@@ -115,9 +115,15 @@ Sending additions and removals instead of the whole list means that a change by 
 - **notify_push:** `PushNotifications` emits `personalTagsChanged` when it receives the app's push message, with or without a JSON body. `FolderMan` schedules a sync of every folder of the account with tag synchronization on.
 - **Polling:** when the periodic ETag check of a folder finds the ETag unchanged, `Folder::probePersonalTagChanges()` asks the feed for one change after the stored revision (`PersonalTags::probeChanges()`) and schedules a sync if there is one or the feed was purged.
 
+### Settings and status
+
+Each account's settings page has a "Personal tags" panel (`PersonalTagsSettingsPanel`), shown only while the account can synchronize personal tags on this computer. Its checkbox turns synchronization on or off for that account only. Turning it on schedules a sync with a full local discovery, because local tags are not read while it is off.
+
+Below the checkbox, the panel shows the account's `PersonalTagSyncStatus`. Every run of `PersonalTagSyncJob` reports a `PersonalTagSyncResult` (files changed locally and on the server, files that failed, and whether a feed or lookup request failed), which the sync engine emits as `personalTagSyncFinished`. The status keeps the latest result of each of the account's sync folders and shows the time of the newest run, the number of files changed in the latest runs, and a warning while any folder's latest run had problems. Changing the setting clears the results.
+
 ### Noticing local changes
 
-On Linux the inotify watch already includes `IN_ATTRIB`, which is reported for extended attribute changes. On macOS the folder watcher adds `kFSEventStreamEventFlagItemXattrMod` to the events it reacts to while tag synchronization is on. `Folder::slotWatchedPathChanged` does not discard a notification as spurious when the local tags of the file differ from its base, so the path is rediscovered.
+On Linux the inotify watch already includes `IN_ATTRIB`, which is reported for extended attribute changes. On macOS the folder watcher adds `kFSEventStreamEventFlagItemXattrMod` to the events it reacts to while the folder's account synchronizes personal tags. `Folder::slotWatchedPathChanged` does not discard a notification as spurious when the local tags of the file differ from its base, so the path is rediscovered.
 
 ## Reconcile rules
 
@@ -183,6 +189,7 @@ The tests check each of these:
 - `test/testfiletags.cpp` covers the reconcile rules (every row of the table, unknown base, tags that are not manageable or not storable locally, the lost-tags guard, base updates after partial failure, and an exhaustive check of the invariants for every combination of three tags), the Linux and macOS attribute encodings including color preservation, and real `user.xdg.tags` reads and writes on Linux.
 - `test/testsyncpersonaltags.cpp` runs whole sync runs against `FakePersonalTagsServer`, an in-memory version of the app's API: local and remote additions and removals without ETag changes, concurrent changes, feed paging, a purged feed, failed feed, lookup and `PATCH` requests, inaccessible files, a sync folder below the server root, directories, downloads that keep local tags, the change probe, and the switched-off case.
 - `test/testcapabilities.cpp` and `test/testpushnotifications.cpp` cover the capability and the push message.
+- `test/testpersonaltagsyncstatus.cpp` covers the status states and texts; `test/testaccountsettings.cpp` the panel's visibility, checkbox and status; `test/testaccountmanager.cpp` saving and restoring the per-account setting.
 
 ## Validating on a live server
 

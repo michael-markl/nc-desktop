@@ -8,6 +8,7 @@
 #include "accountfwd.h"
 #include "owncloudlib.h"
 #include "personaltagreconciler.h"
+#include "personaltagsyncresult.h"
 
 #include <QHash>
 #include <QObject>
@@ -59,6 +60,9 @@ public:
     void abort();
     [[nodiscard]] bool isAborted() const;
 
+    /** @brief What the job did; complete once finished() was emitted. */
+    [[nodiscard]] PersonalTagSyncResult result() const;
+
 Q_SIGNALS:
     void finished();
 
@@ -107,6 +111,9 @@ private:
     std::optional<QStringList> _currentBase;
     QStringList _currentLocalTags;
     bool _currentTransferred = false;
+
+    PersonalTagSyncResult _result;
+    QSet<QString> _failedPaths;
 
     QPointer<AbstractNetworkJob> _networkJob;
     bool _aborted = false;

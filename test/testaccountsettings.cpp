@@ -28,6 +28,11 @@
 #include "theme.h"
 
 #include "accountsettings.h"
+#include "filetags.h"
+#include "personaltagsyncstatus.h"
+
+#include <QCheckBox>
+#include <QLabel>
 
 using namespace OCC;
 
@@ -152,6 +157,7 @@ private Q_SLOTS:
         const auto layout = settings.findChild<QVBoxLayout *>(QStringLiteral("verticalLayout_2"));
         const auto shortcutsPanel = settings.findChild<QWidget *>(QStringLiteral("accountShortcutsPanel"));
         const auto syncFoldersPanel = settings.findChild<QWidget *>(QStringLiteral("syncFoldersPanel"));
+        const auto personalTagsPanel = settings.findChild<QWidget *>(QStringLiteral("personalTagsPanel"));
         const auto fileProviderPanel = settings.findChild<QWidget *>(QStringLiteral("fileProviderMaintenancePanel"));
         const auto encryptionPanel = settings.findChild<QWidget *>(QStringLiteral("encryptionPanel"));
         const auto connectionPanel = settings.findChild<QWidget *>(QStringLiteral("accountStatusPanel"));
@@ -159,6 +165,7 @@ private Q_SLOTS:
         QVERIFY(layout);
         QVERIFY(shortcutsPanel);
         QVERIFY(syncFoldersPanel);
+        QVERIFY(personalTagsPanel);
         QVERIFY(fileProviderPanel);
         QVERIFY(qobject_cast<QFrame *>(fileProviderPanel));
         QVERIFY(encryptionPanel);
@@ -166,7 +173,8 @@ private Q_SLOTS:
         QVERIFY(accountActionsPanel);
 
         QVERIFY(layout->indexOf(shortcutsPanel) < layout->indexOf(syncFoldersPanel));
-        QVERIFY(layout->indexOf(syncFoldersPanel) < layout->indexOf(fileProviderPanel));
+        QVERIFY(layout->indexOf(syncFoldersPanel) < layout->indexOf(personalTagsPanel));
+        QVERIFY(layout->indexOf(personalTagsPanel) < layout->indexOf(fileProviderPanel));
         QVERIFY(layout->indexOf(fileProviderPanel) < layout->indexOf(encryptionPanel));
         QVERIFY(layout->indexOf(encryptionPanel) < layout->indexOf(connectionPanel));
         QVERIFY(layout->indexOf(connectionPanel) < layout->indexOf(accountActionsPanel));
@@ -277,6 +285,50 @@ private Q_SLOTS:
         account->setCapabilities(shortcutCapabilities(false, false));
         QVERIFY(userStatusButton->isHidden());
         QVERIFY(assistantButton->isHidden());
+    }
+
+    void test_personalTagsPanelFollowsCapabilitiesAndAccountSetting()
+    {
+        if (!FileTags::isLocalStorageSupported()) {
+            QSKIP("Local tags cannot be stored on this platform");
+        }
+        auto account = accountWithFakeNetworkAccessManager();
+        auto accountState = FakeAccountState(account);
+        AccountSettings settings(&accountState);
+
+        const auto panel = settings.findChild<QWidget *>(QStringLiteral("personalTagsPanel"));
+        const auto checkBox = settings.findChild<QCheckBox *>(QStringLiteral("personalTagsEnabledCheckBox"));
+        const auto statusLabel = settings.findChild<QLabel *>(QStringLiteral("personalTagsStatusLabel"));
+        QVERIFY(panel);
+        QVERIFY(checkBox);
+        QVERIFY(statusLabel);
+
+        // Hidden while the server has no personal tags app.
+        QVERIFY(panel->isHidden());
+
+        account->setCapabilities({{QStringLiteral("personal_tags"), QVariantMap{{QStringLiteral("api-version"), 1}}}});
+        QVERIFY(!panel->isHidden());
+        QVERIFY(checkBox->isChecked());
+        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+
+        // The checkbox changes only this account's setting, and the status follows.
+        checkBox->click();
+        QVERIFY(!account->syncPersonalTags());
+        QCOMPARE(accountState.personalTagSyncStatus()->state(), PersonalTagSyncStatus::State::Disabled);
+        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+
+        // A change of the setting elsewhere is shown, and a reported run updates the status.
+        account->setSyncPersonalTags(true);
+        QVERIFY(checkBox->isChecked());
+        auto result = PersonalTagSyncResult{};
+        result.finishedAt = QDateTime::currentDateTimeUtc();
+        result.failedItems = 1;
+        accountState.personalTagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
+        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+        QVERIFY(statusLabel->text().contains(QStringLiteral("could not be synchronized")));
+
+        account->setCapabilities({});
+        QVERIFY(panel->isHidden());
     }
 
     void test_accountShortcutButtonsEmitAccountSpecificRequests()

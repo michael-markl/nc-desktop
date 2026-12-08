@@ -25,6 +25,7 @@ namespace OCC {
 
 class AccountState;
 class Account;
+class PersonalTagSyncStatus;
 class AccountApp;
 class RemoteWipe;
 
@@ -88,6 +89,9 @@ public:
     ~AccountState() override;
 
     AccountPtr account() const;
+
+    /// The state of personal tag synchronization across the account's sync folders.
+    [[nodiscard]] PersonalTagSyncStatus *personalTagSyncStatus() const;
 
     ConnectionStatus connectionStatus() const;
     QStringList connectionErrors() const;
@@ -245,6 +249,7 @@ private:
      * the log out triggers the check (loads app password -> create request)
      */
     RemoteWipe *_remoteWipe = nullptr;
+    PersonalTagSyncStatus *_personalTagSyncStatus = nullptr;
 
     /**
      * Holds the App names and URLs available on the server

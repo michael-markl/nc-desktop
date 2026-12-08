@@ -62,6 +62,7 @@ set(libsync_SRCS
     personaltagreconciler.h
     personaltagreconciler.cpp
     personaltagsyncjob.h
+    personaltagsyncresult.h
     personaltagsyncjob.cpp
     helpers.cpp
     httplogger.h

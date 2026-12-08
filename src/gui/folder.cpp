@@ -26,6 +26,7 @@
 #include "filetags.h"
 #include "personaltagreconciler.h"
 #include "personaltags.h"
+#include "personaltagsyncstatus.h"
 #include "localdiscoverytracker.h"
 #include "csync_exclude.h"
 #include "common/vfs.h"
@@ -101,6 +102,18 @@ Folder::Folder(const FolderDefinition &definition,
     connect(_accountState.data(), &AccountState::isConnectedChanged, this, &Folder::canSyncChanged);
     connect(_engine.data(), &SyncEngine::rootEtag, this, &Folder::etagRetrievedFromSyncEngine);
     connect(_engine.data(), &SyncEngine::rootFileIdReceived, this, &Folder::rootFileIdReceivedFromSyncEngine);
+    connect(_engine.data(), &SyncEngine::personalTagSyncFinished, this, [this](const PersonalTagSyncResult &result) {
+        _accountState->personalTagSyncStatus()->setFolderResult(alias(), result);
+    });
+    connect(_accountState->account().data(), &Account::syncPersonalTagsChanged, this, [this] {
+        if (_accountState->account()->syncPersonalTags()) {
+            // Local tags are only read while synchronization is on, so every file needs a look.
+            slotNextSyncFullLocalDiscovery();
+            if (const auto folderMan = FolderMan::instance()) {
+                folderMan->scheduleFolder(this);
+            }
+        }
+    });
 
     connect(_engine.data(), &SyncEngine::started, this, &Folder::slotSyncStarted, Qt::QueuedConnection);
     connect(_engine.data(), &SyncEngine::finished, this, &Folder::slotSyncFinished, Qt::QueuedConnection);
@@ -173,6 +186,10 @@ Folder::~Folder()
 
     // Reset then engine first as it will abort and try to access members of the Folder
     _engine.reset();
+
+    if (_accountState) {
+        _accountState->personalTagSyncStatus()->removeFolder(alias());
+    }
 
     // macOS sandbox: _securityScopedAccess is declared as the first member,
     // so it is destroyed last by C++ reverse-declaration-order destruction.
@@ -1309,7 +1326,7 @@ SyncOptions Folder::initializeSyncOptions() const
     opt._newBigFolderSizeLimit = newFolderLimit.first ? newFolderLimit.second * 1000LL * 1000LL : -1; // convert from MB to B
     opt._confirmExternalStorage = cfgFile.confirmExternalStorage();
     opt._moveFilesToTrash = cfgFile.moveToTrash();
-    opt._syncPersonalTags = cfgFile.syncPersonalTags() && FileTags::isLocalStorageSupported() && PersonalTags::isAvailable(account);
+    opt._syncPersonalTags = account->syncPersonalTags() && FileTags::isLocalStorageSupported() && PersonalTags::isAvailable(account);
     opt._vfs = _vfs;
 
     const auto capsMaxConcurrentChunkUploads = account->capabilities().maxConcurrentChunkUploads();
