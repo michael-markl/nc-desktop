@@ -1590,7 +1590,7 @@ bool SyncJournalDb::getFileRecordsByNumericFileId(qint64 numericFileId, const st
     }
 
     query->bindValue(1, prefix);
-    query->bindValue(2, prefix + '~');
+    query->bindValue(2, QByteArray{prefix + '~'});
 
     if (!query->exec()) {
         qCWarning(lcDb) << "database error:" << query->error();
