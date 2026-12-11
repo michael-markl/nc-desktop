@@ -556,6 +556,7 @@ void TagSyncJob::sendRelationRequest(const QByteArray &verb, const QString &tagI
     });
     _networkJob = job;
     auto *body = new QBuffer(job);
+    body->open(QIODevice::ReadOnly);
     job->startRequest(verb, url, QNetworkRequest{}, body);
 }
 
@@ -568,6 +569,7 @@ void TagSyncJob::createSystemTag(const QString &name)
     auto job = new SimpleNetworkJob(_account, this);
     auto *body = new QBuffer(job);
     body->setData(QJsonDocument(QJsonObject{{u"name"_s, name}, {u"userVisible"_s, true}, {u"userAssignable"_s, true}}).toJson(QJsonDocument::Compact));
+    body->open(QIODevice::ReadOnly);
     connect(job, &SimpleNetworkJob::finishedSignal, this, [this, name](QNetworkReply *reply) {
         const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (isSuccess(status)) {
