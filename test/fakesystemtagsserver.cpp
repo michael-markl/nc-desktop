@@ -24,6 +24,7 @@ constexpr auto appNamespace = "https://github.com/michael-markl/personal-tags-fo
 constexpr auto httpNotFound = 404;
 constexpr auto httpForbidden = 403;
 constexpr auto httpConflict = 409;
+constexpr auto httpBadRequest = 400;
 constexpr auto httpPreconditionFailed = 412;
 
 QString boolText(bool value)
@@ -232,6 +233,9 @@ QNetworkReply *FakeSystemTagsServer::relations(QNetworkAccessManager::Operation 
         // Peek: the client's HTTP logger reads the body after this.
         const auto body = QJsonDocument::fromJson(outgoingData ? outgoingData->peek(outgoingData->bytesAvailable()) : QByteArray{}).object();
         const auto name = body.value("name"_L1).toString();
+        if (name.isEmpty()) {
+            return new FakeErrorReply(op, request, parent, httpBadRequest);
+        }
         if (creationForbidden) {
             return new FakeErrorReply(op, request, parent, httpForbidden);
         }
