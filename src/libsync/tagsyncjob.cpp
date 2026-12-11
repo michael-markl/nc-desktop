@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#include "personaltagsyncjob.h"
+#include "tagsyncjob.h"
 
 #include "account.h"
 #include "common/syncjournaldb.h"
@@ -24,7 +24,7 @@ using namespace Qt::StringLiterals;
 namespace OCC
 {
 
-Q_LOGGING_CATEGORY(lcPersonalTagSync, "nextcloud.sync.personaltags", QtInfoMsg)
+Q_LOGGING_CATEGORY(lcTagSync, "nextcloud.sync.tags", QtInfoMsg)
 
 namespace
 {
@@ -49,13 +49,13 @@ QJsonObject ocsData(const QJsonDocument &json)
 
 }
 
-PersonalTagSyncJob::PersonalTagSyncJob(AccountPtr account,
-                                       SyncJournalDb *journal,
-                                       const QString &localPath,
-                                       const QByteArray &instanceId,
-                                       const QStringList &localCandidates,
-                                       const QSet<QString> &transferredPaths,
-                                       QObject *parent)
+TagSyncJob::TagSyncJob(AccountPtr account,
+                       SyncJournalDb *journal,
+                       const QString &localPath,
+                       const QByteArray &instanceId,
+                       const QStringList &localCandidates,
+                       const QSet<QString> &transferredPaths,
+                       QObject *parent)
     : QObject(parent)
     , _account(std::move(account))
     , _journal(journal)
@@ -66,14 +66,14 @@ PersonalTagSyncJob::PersonalTagSyncJob(AccountPtr account,
 {
 }
 
-void PersonalTagSyncJob::start()
+void TagSyncJob::start()
 {
     const auto revision = _journal->keyValueStoreGetInt(QString::fromLatin1(PersonalTags::revisionKey), 0);
     _fullResync = revision == 0;
     fetchChanges(revision);
 }
 
-void PersonalTagSyncJob::abort()
+void TagSyncJob::abort()
 {
     _aborted = true;
     if (_networkJob && _networkJob->reply()) {
@@ -81,17 +81,17 @@ void PersonalTagSyncJob::abort()
     }
 }
 
-bool PersonalTagSyncJob::isAborted() const
+bool TagSyncJob::isAborted() const
 {
     return _aborted;
 }
 
-PersonalTagSyncResult PersonalTagSyncJob::result() const
+TagSyncResult TagSyncJob::result() const
 {
     return _result;
 }
 
-void PersonalTagSyncJob::fetchChanges(qint64 since)
+void TagSyncJob::fetchChanges(qint64 since)
 {
     if (_aborted) {
         finish();
@@ -109,14 +109,14 @@ void PersonalTagSyncJob::fetchChanges(qint64 since)
     job->start();
 }
 
-void PersonalTagSyncJob::handleChanges(const QJsonDocument &json, int statusCode, qint64 since)
+void TagSyncJob::handleChanges(const QJsonDocument &json, int statusCode, qint64 since)
 {
     if (_aborted) {
         finish();
         return;
     }
     if (statusCode == httpGone) {
-        qCInfo(lcPersonalTagSync) << "Change records were purged on the server, synchronizing all personal tags again";
+        qCInfo(lcTagSync) << "Change records were purged on the server, synchronizing all personal tags again";
         _feedTags.clear();
         _feedRevisions.clear();
         _fullResync = true;
@@ -124,7 +124,7 @@ void PersonalTagSyncJob::handleChanges(const QJsonDocument &json, int statusCode
         return;
     }
     if (json.isNull()) {
-        qCWarning(lcPersonalTagSync) << "Cannot fetch personal tag changes, status" << statusCode;
+        qCWarning(lcTagSync) << "Cannot fetch personal tag changes, status" << statusCode;
         _feedFailed = true;
         collectCandidates();
         return;
@@ -147,7 +147,7 @@ void PersonalTagSyncJob::handleChanges(const QJsonDocument &json, int statusCode
     collectCandidates();
 }
 
-void PersonalTagSyncJob::collectCandidates()
+void TagSyncJob::collectCandidates()
 {
     auto seen = QSet<QString>{};
     const auto add = [this, &seen](const SyncJournalFileRecord &record, std::optional<QStringList> remoteTags, qint64 feedRevision) {
@@ -160,7 +160,7 @@ void PersonalTagSyncJob::collectCandidates()
 
     if (_instanceId.isEmpty() && !_feedTags.isEmpty()) {
         // Without it, feed entries cannot be matched to records; keep the revision so they are fetched again.
-        qCWarning(lcPersonalTagSync) << "The server's instance ID is unknown, ignoring the change feed";
+        qCWarning(lcTagSync) << "The server's instance ID is unknown, ignoring the change feed";
         _feedFailed = true;
     } else {
         for (auto it = _feedTags.cbegin(); it != _feedTags.cend(); ++it) {
@@ -170,7 +170,7 @@ void PersonalTagSyncJob::collectCandidates()
             if (!_journal->getFileRecordsByFileId(davFileId, [&](const SyncJournalFileRecord &record) {
                     add(record, tags, _feedRevisions.value(fileId));
                 })) {
-                qCWarning(lcPersonalTagSync) << "Cannot look up file" << fileId << "in the journal";
+                qCWarning(lcTagSync) << "Cannot look up file" << fileId << "in the journal";
             }
         }
     }
@@ -187,15 +187,15 @@ void PersonalTagSyncJob::collectCandidates()
                     add(record, QStringList{}, 0);
                 }
             })) {
-            qCWarning(lcPersonalTagSync) << "Cannot list the journal for a full resync";
+            qCWarning(lcTagSync) << "Cannot list the journal for a full resync";
         }
     }
 
-    qCInfo(lcPersonalTagSync) << "Reconciling personal tags of" << _candidates.size() << "items";
+    qCInfo(lcTagSync) << "Reconciling personal tags of" << _candidates.size() << "items";
     lookUpRemoteTags();
 }
 
-void PersonalTagSyncJob::lookUpRemoteTags()
+void TagSyncJob::lookUpRemoteTags()
 {
     if (_aborted) {
         finish();
@@ -231,11 +231,11 @@ void PersonalTagSyncJob::lookUpRemoteTags()
     job->start();
 }
 
-void PersonalTagSyncJob::handleLookup(const QJsonDocument &json, int statusCode, const QList<qint64> &requested)
+void TagSyncJob::handleLookup(const QJsonDocument &json, int statusCode, const QList<qint64> &requested)
 {
     if (json.isNull()) {
         // The affected files keep std::nullopt and are skipped; their local changes are retried next run.
-        qCWarning(lcPersonalTagSync) << "Cannot look up personal tags of" << requested.size() << "files, status" << statusCode;
+        qCWarning(lcTagSync) << "Cannot look up personal tags of" << requested.size() << "files, status" << statusCode;
         _result.requestFailed = true;
     } else {
         const auto files = ocsData(json).value("files"_L1).toArray();
@@ -253,13 +253,13 @@ void PersonalTagSyncJob::handleLookup(const QJsonDocument &json, int statusCode,
     lookUpRemoteTags();
 }
 
-void PersonalTagSyncJob::scheduleNext()
+void TagSyncJob::scheduleNext()
 {
     // Return to the event loop between files so a long list does not block it.
-    QMetaObject::invokeMethod(this, &PersonalTagSyncJob::processNext, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, &TagSyncJob::processNext, Qt::QueuedConnection);
 }
 
-void PersonalTagSyncJob::processNext()
+void TagSyncJob::processNext()
 {
     if (_aborted || _nextIndex >= _candidates.size()) {
         finish();
@@ -269,26 +269,26 @@ void PersonalTagSyncJob::processNext()
     _current = _candidates.at(_nextIndex++);
     const auto &path = _current.path;
     if (!_current.remoteTags) {
-        qCDebug(lcPersonalTagSync) << "Skipping item the server reports no tags for:" << path;
+        qCDebug(lcTagSync) << "Skipping item the server reports no tags for:" << path;
         scheduleNext();
         return;
     }
 
     SyncJournalFileRecord record;
     if (!_journal->getFileRecord(path, &record) || !record.isValid()) {
-        qCDebug(lcPersonalTagSync) << "Skipping item without a record:" << path;
+        qCDebug(lcTagSync) << "Skipping item without a record:" << path;
         scheduleNext();
         return;
     }
     if (record.isVirtualFile() || record.isE2eEncrypted() || record._type == ItemTypeSoftLink) {
-        qCDebug(lcPersonalTagSync) << "Skipping item whose tags are not synchronized:" << path;
+        qCDebug(lcTagSync) << "Skipping item whose tags are not synchronized:" << path;
         scheduleNext();
         return;
     }
 
     const auto localTags = FileTags::readLocalTags(localFilePath());
     if (!localTags) {
-        qCInfo(lcPersonalTagSync) << "Skipping item whose local tags cannot be read:" << path;
+        qCInfo(lcTagSync) << "Skipping item whose local tags cannot be read:" << path;
         markFailed();
         scheduleNext();
         return;
@@ -298,7 +298,7 @@ void PersonalTagSyncJob::processNext()
     _currentLocalTags = *localTags;
     _currentTransferred = _transferredPaths.contains(path);
 
-    const auto plan = PersonalTagReconciler::plan({_currentBase, _currentLocalTags, *_current.remoteTags, _currentTransferred}, FileTags::isStorableLocally);
+    const auto plan = TagReconciler::plan({_currentBase, _currentLocalTags, *_current.remoteTags, _currentTransferred}, FileTags::isStorableLocally);
     if (plan.changesRemote()) {
         changeRemoteTags(plan);
     } else {
@@ -306,9 +306,9 @@ void PersonalTagSyncJob::processNext()
     }
 }
 
-void PersonalTagSyncJob::changeRemoteTags(const PersonalTagReconciler::Plan &plan)
+void TagSyncJob::changeRemoteTags(const TagReconciler::Plan &plan)
 {
-    qCInfo(lcPersonalTagSync) << "Changing the personal tags of" << _current.path << "- adding" << plan.remoteAdd << "removing" << plan.remoteRemove;
+    qCInfo(lcTagSync) << "Changing the personal tags of" << _current.path << "- adding" << plan.remoteAdd << "removing" << plan.remoteRemove;
 
     auto job = new JsonApiJob(_account, PersonalTags::apiPath(u"files/%1/tags"_s.arg(_current.fileId)), this);
     job->setVerb(SimpleApiJob::Verb::Patch);
@@ -319,9 +319,9 @@ void PersonalTagSyncJob::changeRemoteTags(const PersonalTagReconciler::Plan &pla
     connect(job, &JsonApiJob::jsonReceived, this, [this, plan](const QJsonDocument &json, int statusCode) {
         if (json.isNull()) {
             if (statusCode == httpNotFound) {
-                qCInfo(lcPersonalTagSync) << "The server does not know" << _current.path << "- skipping it";
+                qCInfo(lcTagSync) << "The server does not know" << _current.path << "- skipping it";
             } else {
-                qCWarning(lcPersonalTagSync) << "Cannot change the personal tags of" << _current.path << "status" << statusCode;
+                qCWarning(lcTagSync) << "Cannot change the personal tags of" << _current.path << "status" << statusCode;
                 markFailed();
             }
             scheduleNext();
@@ -334,7 +334,7 @@ void PersonalTagSyncJob::changeRemoteTags(const PersonalTagReconciler::Plan &pla
     job->start();
 }
 
-void PersonalTagSyncJob::writeLocalTagsAndBase(const PersonalTagReconciler::Plan &plan, const QStringList &remoteTagsAfter)
+void TagSyncJob::writeLocalTagsAndBase(const TagReconciler::Plan &plan, const QStringList &remoteTagsAfter)
 {
     const auto &path = _current.path;
     auto localTagsAfter = _currentLocalTags;
@@ -343,29 +343,28 @@ void PersonalTagSyncJob::writeLocalTagsAndBase(const PersonalTagReconciler::Plan
         // Do not overwrite a change the user made since the tags were read.
         const auto currentLocalTags = FileTags::readLocalTags(localFilePath());
         if (!currentLocalTags) {
-            qCWarning(lcPersonalTagSync) << "Local tags became unreadable, not saving a tag base for" << path;
+            qCWarning(lcTagSync) << "Local tags became unreadable, not saving a tag base for" << path;
             markFailed();
             scheduleNext();
             return;
         }
         if (*currentLocalTags != _currentLocalTags) {
-            qCInfo(lcPersonalTagSync) << "Local tags changed meanwhile, writing them in the next sync run:" << path;
+            qCInfo(lcTagSync) << "Local tags changed meanwhile, writing them in the next sync run:" << path;
             localTagsAfter = *currentLocalTags;
         } else if (FileTags::writeLocalTags(localFilePath(), *plan.newLocalTags)) {
-            qCInfo(lcPersonalTagSync) << "Wrote local tags of" << path << ":" << *plan.newLocalTags;
+            qCInfo(lcTagSync) << "Wrote local tags of" << path << ":" << *plan.newLocalTags;
             localTagsAfter = *plan.newLocalTags;
             ++_result.localChanges;
         } else {
-            qCWarning(lcPersonalTagSync) << "Cannot write the local tags of" << path;
+            qCWarning(lcTagSync) << "Cannot write the local tags of" << path;
             markFailed();
         }
     }
 
-    const auto newBase =
-        PersonalTagReconciler::updatedBase(plan.baseUsed ? _currentBase : std::nullopt, localTagsAfter, remoteTagsAfter, FileTags::isStorableLocally);
+    const auto newBase = TagReconciler::updatedBase(plan.baseUsed ? _currentBase : std::nullopt, localTagsAfter, remoteTagsAfter, FileTags::isStorableLocally);
     if (!_currentBase || *_currentBase != newBase) {
         if (!_journal->setFileTagBase(path, newBase)) {
-            qCWarning(lcPersonalTagSync) << "Cannot save the tag base of" << path;
+            qCWarning(lcTagSync) << "Cannot save the tag base of" << path;
             markFailed();
         }
     }
@@ -373,7 +372,7 @@ void PersonalTagSyncJob::writeLocalTagsAndBase(const PersonalTagReconciler::Plan
     scheduleNext();
 }
 
-void PersonalTagSyncJob::markFailed()
+void TagSyncJob::markFailed()
 {
     _failedPaths.insert(_current.path);
     // A failed change reported by the feed must be fetched again next run, so the stored revision stays before it.
@@ -382,7 +381,7 @@ void PersonalTagSyncJob::markFailed()
     }
 }
 
-void PersonalTagSyncJob::finish()
+void TagSyncJob::finish()
 {
     if (!_aborted && !_feedFailed && _feedRevision > 0) {
         const auto revision = _lowestFailedRevision > 0 ? _lowestFailedRevision - 1 : _feedRevision;
@@ -397,7 +396,7 @@ void PersonalTagSyncJob::finish()
     Q_EMIT finished();
 }
 
-QString PersonalTagSyncJob::localFilePath() const
+QString TagSyncJob::localFilePath() const
 {
     return _localPath + _current.path;
 }

@@ -5,7 +5,7 @@
 
 #include "account.h"
 #include "filetags.h"
-#include "personaltagsyncstatus.h"
+#include "tagsyncstatus.h"
 
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -22,9 +22,9 @@ QVariantMap personalTagsCapabilities()
     return {{u"personal_tags"_s, QVariantMap{{u"api-version"_s, 1}}}};
 }
 
-PersonalTagSyncResult resultAt(const QTime &time, int localChanges = 0, int remoteChanges = 0, int failedItems = 0, bool requestFailed = false)
+TagSyncResult resultAt(const QTime &time, int localChanges = 0, int remoteChanges = 0, int failedItems = 0, bool requestFailed = false)
 {
-    auto result = PersonalTagSyncResult{};
+    auto result = TagSyncResult{};
     result.finishedAt = QDateTime(QDate(2026, 12, 8), time);
     result.localChanges = localChanges;
     result.remoteChanges = remoteChanges;
@@ -35,7 +35,7 @@ PersonalTagSyncResult resultAt(const QTime &time, int localChanges = 0, int remo
 
 }
 
-class TestPersonalTagSyncStatus : public QObject
+class TestTagSyncStatus : public QObject
 {
     Q_OBJECT
 
@@ -56,47 +56,47 @@ private Q_SLOTS:
     void testUnavailableWithoutTheApp()
     {
         const auto account = Account::create();
-        PersonalTagSyncStatus status(account);
-        QCOMPARE(status.state(), PersonalTagSyncStatus::State::Unavailable);
+        TagSyncStatus status(account);
+        QCOMPARE(status.state(), TagSyncStatus::State::Unavailable);
         QVERIFY(!status.isAvailable());
         QCOMPARE(status.text(), u"The server does not support personal tags."_s);
 
         // An unknown API version counts as missing.
         account->setCapabilities({{u"personal_tags"_s, QVariantMap{{u"api-version"_s, 2}}}});
-        QCOMPARE(status.state(), PersonalTagSyncStatus::State::Unavailable);
+        QCOMPARE(status.state(), TagSyncStatus::State::Unavailable);
     }
 
     void testFollowsCapabilitiesAndSetting()
     {
         const auto account = Account::create();
-        PersonalTagSyncStatus status(account);
-        QSignalSpy changed(&status, &PersonalTagSyncStatus::changed);
+        TagSyncStatus status(account);
+        QSignalSpy changed(&status, &TagSyncStatus::changed);
 
         account->setCapabilities(personalTagsCapabilities());
         QCOMPARE(changed.size(), 1);
         QVERIFY(status.isAvailable());
-        QCOMPARE(status.state(), PersonalTagSyncStatus::State::Waiting);
+        QCOMPARE(status.state(), TagSyncStatus::State::Waiting);
 
         account->setSyncPersonalTags(false);
         QCOMPARE(changed.size(), 2);
-        QCOMPARE(status.state(), PersonalTagSyncStatus::State::Disabled);
+        QCOMPARE(status.state(), TagSyncStatus::State::Disabled);
         QVERIFY(status.isAvailable());
         QCOMPARE(status.text(), u"Personal tags are not synchronized."_s);
 
         account->setSyncPersonalTags(true);
-        QCOMPARE(status.state(), PersonalTagSyncStatus::State::Waiting);
+        QCOMPARE(status.state(), TagSyncStatus::State::Waiting);
     }
 
     void testCombinesFolderResults()
     {
         const auto account = Account::create();
         account->setCapabilities(personalTagsCapabilities());
-        PersonalTagSyncStatus status(account);
-        QSignalSpy changed(&status, &PersonalTagSyncStatus::changed);
+        TagSyncStatus status(account);
+        QSignalSpy changed(&status, &TagSyncStatus::changed);
 
         status.setFolderResult(u"one"_s, resultAt(QTime(9, 30)));
         QCOMPARE(changed.size(), 1);
-        QCOMPARE(status.state(), PersonalTagSyncStatus::State::Synchronized);
+        QCOMPARE(status.state(), TagSyncStatus::State::Synchronized);
         const auto first = QDateTime(QDate(2026, 12, 8), QTime(9, 30)).toLocalTime().time();
         QCOMPARE(status.text(), u"Last synchronized at %1."_s.arg(QLocale().toString(first, QLocale::ShortFormat)));
 
@@ -107,7 +107,7 @@ private Q_SLOTS:
 
         // A later run of a folder replaces its earlier one.
         status.setFolderResult(u"two"_s, resultAt(QTime(10, 43), 0, 0, 2));
-        QCOMPARE(status.state(), PersonalTagSyncStatus::State::Problems);
+        QCOMPARE(status.state(), TagSyncStatus::State::Problems);
         QVERIFY(status.text().contains(u"The tags of 2 file(s) could not be synchronized and will be retried."_s));
         QVERIFY(!status.text().contains(u"updated"_s));
 
@@ -116,9 +116,9 @@ private Q_SLOTS:
 
         // Removing the folders with problems clears them.
         status.removeFolder(u"two"_s);
-        QCOMPARE(status.state(), PersonalTagSyncStatus::State::Problems);
+        QCOMPARE(status.state(), TagSyncStatus::State::Problems);
         status.removeFolder(u"one"_s);
-        QCOMPARE(status.state(), PersonalTagSyncStatus::State::Waiting);
+        QCOMPARE(status.state(), TagSyncStatus::State::Waiting);
 
         const auto signals_ = changed.size();
         status.removeFolder(u"unknown"_s);
@@ -129,15 +129,15 @@ private Q_SLOTS:
     {
         const auto account = Account::create();
         account->setCapabilities(personalTagsCapabilities());
-        PersonalTagSyncStatus status(account);
+        TagSyncStatus status(account);
         status.setFolderResult(u"one"_s, resultAt(QTime(9, 0), 0, 0, 1));
-        QCOMPARE(status.state(), PersonalTagSyncStatus::State::Problems);
+        QCOMPARE(status.state(), TagSyncStatus::State::Problems);
 
         account->setSyncPersonalTags(false);
         account->setSyncPersonalTags(true);
-        QCOMPARE(status.state(), PersonalTagSyncStatus::State::Waiting);
+        QCOMPARE(status.state(), TagSyncStatus::State::Waiting);
     }
 };
 
-QTEST_GUILESS_MAIN(TestPersonalTagSyncStatus)
-#include "testpersonaltagsyncstatus.moc"
+QTEST_GUILESS_MAIN(TestTagSyncStatus)
+#include "testtagsyncstatus.moc"

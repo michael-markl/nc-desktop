@@ -324,7 +324,7 @@ public:
 
     QStringList _listExclusiveFiles;
 
-    /// Items whose local tags differ from their tag base; reconciled by PersonalTagSyncJob after propagation.
+    /// Items whose local tags differ from their tag base; reconciled by TagSyncJob after propagation.
     QStringList _personalTagCandidates;
 
     QStringList _forbiddenFilenames;

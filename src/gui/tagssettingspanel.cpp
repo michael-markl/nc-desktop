@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#include "personaltagssettingspanel.h"
+#include "tagssettingspanel.h"
 
 #include "account.h"
 #include "accountmanager.h"
-#include "personaltagsyncstatus.h"
+#include "tagsyncstatus.h"
 
 #include <QCheckBox>
 #include <QLabel>
@@ -19,7 +19,7 @@ using namespace Qt::StringLiterals;
 namespace OCC
 {
 
-PersonalTagsSettingsPanel::PersonalTagsSettingsPanel(AccountPtr account, PersonalTagSyncStatus *status, QWidget *parent)
+TagsSettingsPanel::TagsSettingsPanel(AccountPtr account, TagSyncStatus *status, QWidget *parent)
     : QFrame(parent)
     , _account(std::move(account))
     , _status(status)
@@ -46,14 +46,14 @@ PersonalTagsSettingsPanel::PersonalTagsSettingsPanel(AccountPtr account, Persona
     _statusLabel->setWordWrap(true);
     layout->addWidget(_statusLabel);
 
-    connect(_enabledCheckBox, &QCheckBox::toggled, this, &PersonalTagsSettingsPanel::setSyncEnabled);
+    connect(_enabledCheckBox, &QCheckBox::toggled, this, &TagsSettingsPanel::setSyncEnabled);
     if (_status) {
-        connect(_status, &PersonalTagSyncStatus::changed, this, &PersonalTagsSettingsPanel::updateFromStatus);
+        connect(_status, &TagSyncStatus::changed, this, &TagsSettingsPanel::updateFromStatus);
     }
     updateFromStatus();
 }
 
-void PersonalTagsSettingsPanel::updateFromStatus()
+void TagsSettingsPanel::updateFromStatus()
 {
     const auto available = _status && _status->isAvailable();
     setVisible(available);
@@ -66,7 +66,7 @@ void PersonalTagsSettingsPanel::updateFromStatus()
     _statusLabel->setText(_status->text());
 }
 
-void PersonalTagsSettingsPanel::setSyncEnabled(bool enabled)
+void TagsSettingsPanel::setSyncEnabled(bool enabled)
 {
     if (enabled == _account->syncPersonalTags()) {
         return;

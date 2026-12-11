@@ -146,10 +146,6 @@ set(client_SRCS
     owncloudsetupwizard.cpp
     passwordinputdialog.h
     passwordinputdialog.cpp
-    personaltagssettingspanel.h
-    personaltagssettingspanel.cpp
-    personaltagsyncstatus.h
-    personaltagsyncstatus.cpp
     selectivesyncdialog.h
     selectivesyncdialog.cpp
     settingsdialog.h
@@ -172,6 +168,10 @@ set(client_SRCS
     syncrunfilelog.cpp
     systray.h
     systray.cpp
+    tagssettingspanel.h
+    tagssettingspanel.cpp
+    tagsyncstatus.h
+    tagsyncstatus.cpp
     userinfo.h
     userinfo.cpp
     vfsdownloaderrordialog.h

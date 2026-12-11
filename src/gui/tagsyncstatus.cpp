@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#include "personaltagsyncstatus.h"
+#include "tagsyncstatus.h"
 
 #include "account.h"
 #include "filetags.h"
@@ -14,12 +14,12 @@
 namespace OCC
 {
 
-PersonalTagSyncStatus::PersonalTagSyncStatus(AccountPtr account, QObject *parent)
+TagSyncStatus::TagSyncStatus(AccountPtr account, QObject *parent)
     : QObject(parent)
     , _account(std::move(account))
 {
     if (_account) {
-        connect(_account.data(), &Account::capabilitiesChanged, this, &PersonalTagSyncStatus::changed);
+        connect(_account.data(), &Account::capabilitiesChanged, this, &TagSyncStatus::changed);
         connect(_account.data(), &Account::syncPersonalTagsChanged, this, [this] {
             // Results from before a change of the setting no longer describe the current state.
             _folderResults.clear();
@@ -28,12 +28,12 @@ PersonalTagSyncStatus::PersonalTagSyncStatus(AccountPtr account, QObject *parent
     }
 }
 
-bool PersonalTagSyncStatus::isAvailable() const
+bool TagSyncStatus::isAvailable() const
 {
     return FileTags::isLocalStorageSupported() && PersonalTags::isAvailable(_account);
 }
 
-PersonalTagSyncStatus::State PersonalTagSyncStatus::state() const
+TagSyncStatus::State TagSyncStatus::state() const
 {
     if (!isAvailable()) {
         return State::Unavailable;
@@ -52,7 +52,7 @@ PersonalTagSyncStatus::State PersonalTagSyncStatus::state() const
     return State::Synchronized;
 }
 
-QString PersonalTagSyncStatus::text() const
+QString TagSyncStatus::text() const
 {
     switch (state()) {
     case State::Unavailable:
@@ -96,13 +96,13 @@ QString PersonalTagSyncStatus::text() const
     return text;
 }
 
-void PersonalTagSyncStatus::setFolderResult(const QString &folderId, const PersonalTagSyncResult &result)
+void TagSyncStatus::setFolderResult(const QString &folderId, const TagSyncResult &result)
 {
     _folderResults.insert(folderId, result);
     Q_EMIT changed();
 }
 
-void PersonalTagSyncStatus::removeFolder(const QString &folderId)
+void TagSyncStatus::removeFolder(const QString &folderId)
 {
     if (_folderResults.remove(folderId) > 0) {
         Q_EMIT changed();

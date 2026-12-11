@@ -90,7 +90,7 @@ These reach the engine as `SyncOptions::_syncPersonalTags`. When it is off, no e
 1. **Local discovery** reads the local tags of every regular file and directory it lists, in `DiscoverySingleLocalDirectoryJob`. A read error yields "unknown", which is different from "no tags".
 2. **`ProcessDirectoryJob::queuePersonalTagSync`** records the path as a local candidate if the local tags differ from the base. Encrypted items, virtual files and symbolic links are skipped. Nothing is changed yet.
 3. **Propagation** runs as usual. Before a download replaces a local file, the tag attribute of the old file is copied raw onto the downloaded file, so local tags and macOS colors survive the download.
-4. **`PersonalTagSyncJob`** runs after propagation, before the final database commit of the sync run, on every sync run while the feature is on (the feed may have news even if discovery found nothing). The sync run finishes when the job is done. Aborting the sync run aborts the job.
+4. **`TagSyncJob`** runs after propagation, before the final database commit of the sync run, on every sync run while the feature is on (the feed may have news even if discovery found nothing). The sync run finishes when the job is done. Aborting the sync run aborts the job.
 
 The job is owned by the sync engine and runs on its thread. It never outlives the sync run, so it never uses a deleted database or account.
 
@@ -117,9 +117,9 @@ Sending additions and removals instead of the whole list means that a change by 
 
 ### Settings and status
 
-Each account's settings page has a "Personal tags" panel (`PersonalTagsSettingsPanel`), shown only while the account can synchronize personal tags on this computer. Its checkbox turns synchronization on or off for that account only. Turning it on schedules a sync with a full local discovery, because local tags are not read while it is off.
+Each account's settings page has a "Personal tags" panel (`TagsSettingsPanel`), shown only while the account can synchronize personal tags on this computer. Its checkbox turns synchronization on or off for that account only. Turning it on schedules a sync with a full local discovery, because local tags are not read while it is off.
 
-Below the checkbox, the panel shows the account's `PersonalTagSyncStatus`. Every run of `PersonalTagSyncJob` reports a `PersonalTagSyncResult` (files changed locally and on the server, files that failed, and whether a feed or lookup request failed), which the sync engine emits as `personalTagSyncFinished`. The status keeps the latest result of each of the account's sync folders and shows the time of the newest run, the number of files changed in the latest runs, and a warning while any folder's latest run had problems. Changing the setting clears the results.
+Below the checkbox, the panel shows the account's `TagSyncStatus`. Every run of `TagSyncJob` reports a `TagSyncResult` (files changed locally and on the server, files that failed, and whether a feed or lookup request failed), which the sync engine emits as `tagSyncFinished`. The status keeps the latest result of each of the account's sync folders and shows the time of the newest run, the number of files changed in the latest runs, and a warning while any folder's latest run had problems. Changing the setting clears the results.
 
 ### Noticing local changes
 
@@ -127,7 +127,7 @@ On Linux the inotify watch already includes `IN_ATTRIB`, which is reported for e
 
 ## Reconcile rules
 
-`PersonalTagReconciler` holds the rules as pure functions. They take the base `B` (possibly unknown), the local tags `L` and the remote tags `R`.
+`TagReconciler` holds the rules as pure functions. They take the base `B` (possibly unknown), the local tags `L` and the remote tags `R`.
 
 ### Preparation
 
@@ -189,12 +189,12 @@ The tests check each of these:
 - `test/testfiletags.cpp` covers the reconcile rules (every row of the table, unknown base, tags that are not manageable or not storable locally, the lost-tags guard, base updates after partial failure, and an exhaustive check of the invariants for every combination of three tags), the Linux and macOS attribute encodings including color preservation, and real `user.xdg.tags` reads and writes on Linux.
 - `test/testsyncpersonaltags.cpp` runs whole sync runs against `FakePersonalTagsServer`, an in-memory version of the app's API: local and remote additions and removals without ETag changes, concurrent changes, feed paging, a purged feed, failed feed, lookup and `PATCH` requests, inaccessible files, a sync folder below the server root, directories, downloads that keep local tags, local tags with outer whitespace that stay local (where they can be stored), the change probe, and the switched-off case.
 - `test/testcapabilities.cpp` and `test/testpushnotifications.cpp` cover the capability and the push message.
-- `test/testpersonaltagsyncstatus.cpp` covers the status states and texts; `test/testaccountsettings.cpp` the panel's visibility, checkbox and status; `test/testaccountmanager.cpp` saving and restoring the per-account setting.
+- `test/testtagsyncstatus.cpp` covers the status states and texts; `test/testaccountsettings.cpp` the panel's visibility, checkbox and status; `test/testaccountmanager.cpp` saving and restoring the per-account setting.
 
 ## Validating on a live server
 
 1. Install and enable the personal tags app on the server. Optionally install notify_push.
-2. Start the client with `--logdebug` and check that the log shows `nextcloud.sync.personaltags` messages after a sync run.
+2. Start the client with `--logdebug` and check that the log shows `nextcloud.sync.tags` messages after a sync run.
 3. On Linux, tag a synced file in Dolphin (or run `setfattr -n user.xdg.tags -v "red,project" file`). On macOS, tag it in Finder and give one tag a color.
 4. After the next sync run, check the tags in the Files web interface, or with `curl -u user -H "OCS-APIRequest: true" "https://server/ocs/v2.php/apps/personal_tags/api/v1/changes?since=0&limit=10&format=json"`.
 5. Add a tag to the file in the Files web interface. With notify_push, a sync starts right away; without it, at the next ETag check. Check that the tag appears locally and that a colored tag kept its color on macOS.

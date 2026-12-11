@@ -24,7 +24,7 @@ namespace OCC
  * locally, local tags the server cannot hold stay local, and a file whose content was replaced
  * never causes removals. See doc/personal-tags.md.
  */
-class OWNCLOUDSYNC_EXPORT PersonalTagReconciler
+class OWNCLOUDSYNC_EXPORT TagReconciler
 {
 public:
     using StorablePredicate = std::function<bool(const QString &)>;

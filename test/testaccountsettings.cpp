@@ -29,7 +29,7 @@
 
 #include "accountsettings.h"
 #include "filetags.h"
-#include "personaltagsyncstatus.h"
+#include "tagsyncstatus.h"
 
 #include <QCheckBox>
 #include <QLabel>
@@ -309,22 +309,22 @@ private Q_SLOTS:
         account->setCapabilities({{QStringLiteral("personal_tags"), QVariantMap{{QStringLiteral("api-version"), 1}}}});
         QVERIFY(!panel->isHidden());
         QVERIFY(checkBox->isChecked());
-        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+        QCOMPARE(statusLabel->text(), accountState.tagSyncStatus()->text());
 
         // The checkbox changes only this account's setting, and the status follows.
         checkBox->click();
         QVERIFY(!account->syncPersonalTags());
-        QCOMPARE(accountState.personalTagSyncStatus()->state(), PersonalTagSyncStatus::State::Disabled);
-        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+        QCOMPARE(accountState.tagSyncStatus()->state(), TagSyncStatus::State::Disabled);
+        QCOMPARE(statusLabel->text(), accountState.tagSyncStatus()->text());
 
         // A change of the setting elsewhere is shown, and a reported run updates the status.
         account->setSyncPersonalTags(true);
         QVERIFY(checkBox->isChecked());
-        auto result = PersonalTagSyncResult{};
+        auto result = TagSyncResult{};
         result.finishedAt = QDateTime::currentDateTimeUtc();
         result.failedItems = 1;
-        accountState.personalTagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
-        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+        accountState.tagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
+        QCOMPARE(statusLabel->text(), accountState.tagSyncStatus()->text());
         QVERIFY(statusLabel->text().contains(QStringLiteral("could not be synchronized")));
 
         account->setCapabilities({});

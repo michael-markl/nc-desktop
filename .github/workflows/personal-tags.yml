@@ -48,7 +48,7 @@ jobs:
           useradd -m -s /bin/bash test
           chown -R test:test build
       - name: Run personal tag tests
-        run: su -c 'cd build && ctest --output-on-failure -R "FileTags|SyncPersonalTags|PersonalTagSyncStatus|SyncJournalDB|Capabilities|PushNotifications|AccountSettings|AccountManager"' test
+        run: su -c 'cd build && ctest --output-on-failure -R "FileTags|SyncPersonalTags|TagSyncStatus|SyncJournalDB|Capabilities|PushNotifications|AccountSettings|AccountManager"' test
       - name: Run all tests
         run: su -c 'cd build && ctest --output-on-failure --parallel 4' test
 

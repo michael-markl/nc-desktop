@@ -16,26 +16,26 @@ class QLabel;
 namespace OCC
 {
 
-class PersonalTagSyncStatus;
+class TagSyncStatus;
 
 /**
  * @brief The "Personal tags" panel of an account's settings: the account's setting and its status.
  *
  * Hidden while the account cannot synchronize personal tags on this computer.
  */
-class PersonalTagsSettingsPanel : public QFrame
+class TagsSettingsPanel : public QFrame
 {
     Q_OBJECT
 
 public:
-    PersonalTagsSettingsPanel(AccountPtr account, PersonalTagSyncStatus *status, QWidget *parent = nullptr);
+    TagsSettingsPanel(AccountPtr account, TagSyncStatus *status, QWidget *parent = nullptr);
 
 private:
     void updateFromStatus();
     void setSyncEnabled(bool enabled);
 
     AccountPtr _account;
-    QPointer<PersonalTagSyncStatus> _status;
+    QPointer<TagSyncStatus> _status;
     QCheckBox *_enabledCheckBox = nullptr;
     QLabel *_statusLabel = nullptr;
 };

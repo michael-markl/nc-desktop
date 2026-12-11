@@ -20,7 +20,7 @@
 #include "common/asserts.h"
 #include "configfile.h"
 #include "discovery.h"
-#include "personaltagsyncjob.h"
+#include "tagsyncjob.h"
 #include "common/vfs.h"
 #include "clientsideencryption.h"
 #include "clientsideencryptionjobs.h"
@@ -939,24 +939,24 @@ void SyncEngine::slotPropagationFinished(OCC::SyncFileItem::Status status)
         }
     }
 
-    _personalTagSyncJob =
-        new PersonalTagSyncJob(_account,
+    _tagSyncJob =
+        new TagSyncJob(_account,
                                _journal,
                                _discoveryPhase->_localDir,
                                _instanceId,
                                _discoveryPhase->_personalTagCandidates,
                                transferredPaths,
                                this);
-    connect(_personalTagSyncJob.data(), &PersonalTagSyncJob::finished, this, [this, status] {
-        const auto aborted = _personalTagSyncJob->isAborted();
+    connect(_tagSyncJob.data(), &TagSyncJob::finished, this, [this, status] {
+        const auto aborted = _tagSyncJob->isAborted();
         if (!aborted) {
-            Q_EMIT personalTagSyncFinished(_personalTagSyncJob->result());
+            Q_EMIT tagSyncFinished(_tagSyncJob->result());
         }
-        _personalTagSyncJob->deleteLater();
-        _personalTagSyncJob.clear();
+        _tagSyncJob->deleteLater();
+        _tagSyncJob.clear();
         finishPropagation(aborted ? SyncFileItem::NormalError : status);
     });
-    _personalTagSyncJob->start();
+    _tagSyncJob->start();
 }
 
 void SyncEngine::finishPropagation(OCC::SyncFileItem::Status status)
@@ -1498,9 +1498,9 @@ void SyncEngine::switchToVirtualFiles(const QString &localPath, SyncJournalDb &j
 
 void SyncEngine::abort()
 {
-    if (_personalTagSyncJob) {
+    if (_tagSyncJob) {
         qCInfo(lcEngine) << "Aborting tag synchronization...";
-        _personalTagSyncJob->abort();
+        _tagSyncJob->abort();
     } else if (_propagator) {
         // If we're already in the propagation phase, aborting that is sufficient
         qCInfo(lcEngine) << "Aborting sync in propagator...";
