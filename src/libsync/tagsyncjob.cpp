@@ -240,15 +240,13 @@ void TagSyncJob::collectCandidates()
     if (_options.personal && _fullResync && !_feedFailed) {
         if (!_journal->getFilesBelowPath(QByteArray{}, [&](const SyncJournalFileRecord &record) {
                 if (hasPersonalTags(record._tagBase)) {
-                    candidateFor(record.path(), record.numericFileId().toLongLong());
+                    auto &candidate = candidateFor(record.path(), record.numericFileId().toLongLong());
+                    if (!candidate.personalTags) {
+                        candidate.personalTags = QStringList{};
+                    }
                 }
             })) {
             qCWarning(lcTagSync) << "Cannot list the journal for a full resync";
-        }
-        for (auto &candidate : _candidates) {
-            if (!candidate.personalTags) {
-                candidate.personalTags = QStringList{};
-            }
         }
     }
 
