@@ -122,7 +122,7 @@ Each account's settings page has a "Tags" panel (`TagsSettingsPanel`), shown onl
 
 Below the checkbox, the panel shows the account's `TagSyncStatus`. Every run of `TagSyncJob` reports a `TagSyncResult` (files changed locally and on the server, files that failed, and whether a feed or lookup request failed), which the sync engine emits as `tagSyncFinished`. The status keeps the latest result of each of the account's sync folders and shows the time of the newest run, the number of files changed in the latest runs, and a warning while any folder's latest run had problems. Changing the setting clears the results.
 
-Local tags the server would reject stay local (see "Local side"), and the user is told about them. Only enabled kinds of tags count, each with its own rules: personal tags those of the personal tags app, `shared:` and `hidden:` tags those of system tags. When the job reads a file's local tags, it stores the rejected ones in the journal's `localOnlyTags` column; discovery also queues a file whose rejected tags differ from the stored ones, so adding only such a tag is noticed. At the end of every run, the job reports all of the folder's stored local-only tags with the files that have them. The status counts them, the panel then shows a button that opens `LocalOnlyTagsDialog`, which lists each tag with the reason the server rejects it (`TagSyncPlanner::problemOf()`) and the files that have it; activating a file shows it in the file manager.
+Local tags the server would reject stay local (see "Local side"), and the user is told about them. Only enabled kinds of tags count, each with its own rules: personal tags those of the personal tags app, `shared/` and `hidden/` tags those of system tags. When the job reads a file's local tags, it stores the rejected ones in the journal's `localOnlyTags` column; discovery also queues a file whose rejected tags differ from the stored ones, so adding only such a tag is noticed. At the end of every run, the job reports all of the folder's stored local-only tags with the files that have them. The status counts them, the panel then shows a button that opens `LocalOnlyTagsDialog`, which lists each tag with the reason the server rejects it (`TagSyncPlanner::problemOf()`) and the files that have it; activating a file shows it in the file manager.
 
 ### Noticing local changes
 
@@ -186,15 +186,15 @@ The server's system tags (the collaborative tags of the Files app) are synchroni
 | Local tag | Server side |
 | --- | --- |
 | `Work` | personal tag `Work` |
-| `shared:Work` | visible system tag `Work` |
-| `hidden:Work` | hidden system tag `Work`; admins only, opt-in |
+| `shared/Work` | visible system tag `Work` |
+| `hidden/Work` | hidden system tag `Work`; admins only, opt-in |
 
 `TagSyncPlanner` splits a file's local tags by prefix, reconciles each namespace with `TagReconciler`, and carries the other namespaces' tags through unchanged. The tag base keeps one list in local form; each namespace updates only its part. Prefixes are recognized ignoring case and written in lower case, and system tag names compare ignoring case, with the server's spelling written locally.
 
 - **Settings:** `Account::syncSharedTags()` (default on) and `Account::syncHiddenTags()` (default off, needs shared tags and the app's `hidden-tags` capability) reach the engine as `SyncOptions::_syncSharedTags` and `_syncHiddenTags`. `nextcloudcmd` has `--shared-tags` and `--hidden-tags`.
 - **Change detection:** listings request `nc:system-tags` and the app's ETags. The journal keeps a folder's system tag ETags (`systemTagsEtag`, `hiddenSystemTagsEtag` in `metadata`), written by `TagSyncJob` only after the folder's files were reconciled without errors; a folder whose stored values differ from the server's is listed again even if its normal ETag did not change. The periodic ETag check also compares the sync folder's values (`Folder::probeSystemTagChanges()`).
 - **Server tags of files in unlisted folders** with local changes are read with one PROPFIND each.
-- **Writing:** `PUT` and `DELETE` on `systemtags-relations/files/<fileid>/<tagid>`; a local `shared:` tag that does not exist on the server is created and assigned with `POST systemtags-relations/files/<fileid>`. Hidden tags are never created.
+- **Writing:** `PUT` and `DELETE` on `systemtags-relations/files/<fileid>/<tagid>`; a local `shared/` tag that does not exist on the server is created and assigned with `POST systemtags-relations/files/<fileid>`. Hidden tags are never created.
 - **Permissions:** tags the user may not assign (`can-assign` false) are read-only: a local removal is undone. Local tags the server refuses (no permission, hidden tags that do not exist) stay local and are counted in the status as tags that could not be shared.
 - **Limits:** system tag names longer than 64 bytes are never sent. Server tags that Linux cannot store (commas, leading or trailing spaces) are never written locally and never removed for being missing locally.
 

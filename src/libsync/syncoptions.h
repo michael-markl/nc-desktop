@@ -41,10 +41,10 @@ public:
     /** If personal tags are synchronized with local file tags */
     bool _syncPersonalTags = false;
 
-    /** If system tags are synchronized with local "shared:" tags */
+    /** If system tags are synchronized with local "shared/" tags */
     bool _syncSharedTags = false;
 
-    /** If hidden system tags are synchronized with local "hidden:" tags; needs _syncSharedTags */
+    /** If hidden system tags are synchronized with local "hidden/" tags; needs _syncSharedTags */
     bool _syncHiddenTags = false;
 
     /** Which kinds of tags are synchronized */
