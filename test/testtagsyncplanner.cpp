@@ -50,6 +50,13 @@ class TestTagSyncPlanner : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void initTestCase()
+    {
+        if (!FileTags::isLocalStorageSupported()) {
+            QSKIP("No local tag storage on this platform");
+        }
+    }
+
     void testPrefixes()
     {
         QCOMPARE(TagSyncPlanner::namespaceOf(u"Work"_s), Namespace::Personal);
