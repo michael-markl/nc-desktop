@@ -48,7 +48,7 @@ Q_LOGGING_CATEGORY(lcDb, "nextcloud.sync.database", QtInfoMsg)
         "SELECT path, inode, modtime, type, md5, fileid, remotePerm, filesize," \
         "  ignoredChildrenRemote, contentchecksumtype.name || ':' || contentChecksum, e2eMangledName, isE2eEncrypted, e2eCertificateFingerprint, " \
         "  lock, lockOwnerDisplayName, lockOwnerId, lockType, lockOwnerEditor, lockTime, lockTimeout, lockToken, isShared, lastShareStateFetchedTimestmap, " \
-        "  sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable, tagList" \
+        "  sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable, tagList, systemTagsEtag, hiddenSystemTagsEtag" \
         " FROM metadata" \
         "  LEFT JOIN checksumtype as contentchecksumtype ON metadata.contentChecksumTypeId == contentchecksumtype.id"
 
@@ -86,6 +86,8 @@ static void fillFileRecordFromGetQuery(SyncJournalFileRecord &rec, SqlQuery &que
     } else {
         rec._tagBase = QString::fromUtf8(query.baValue(28)).split(u'\n', Qt::SkipEmptyParts);
     }
+    rec._systemTagsEtag = query.nullValue(29) ? std::nullopt : std::optional<QByteArray>(query.baValue(29));
+    rec._hiddenSystemTagsEtag = query.nullValue(30) ? std::nullopt : std::optional<QByteArray>(query.baValue(30));
 }
 
 static QByteArray defaultJournalMode(const QString &dbPath)
@@ -946,6 +948,8 @@ bool SyncJournalDb::updateMetadataTableStructure()
     }
 
     addColumn(u"tagList"_s, u"TEXT"_s);
+    addColumn(u"systemTagsEtag"_s, u"TEXT"_s);
+    addColumn(u"hiddenSystemTagsEtag"_s, u"TEXT"_s);
 
     return re;
 }
@@ -1109,10 +1113,12 @@ Result<void, QString> SyncJournalDb::setFileRecord(const SyncJournalFileRecord &
     const auto query = _queryManager.get(PreparedSqlQueryManager::SetFileRecordQuery, QByteArrayLiteral("INSERT OR REPLACE INTO metadata "
                                                                                                         "(phash, pathlen, path, inode, uid, gid, mode, modtime, type, md5, fileid, remotePerm, filesize, ignoredChildrenRemote, "
                                                                                                         "contentChecksum, contentChecksumTypeId, e2eMangledName, isE2eEncrypted, e2eCertificateFingerprint, lock, lockType, lockOwnerDisplayName, lockOwnerId, "
-                                                                                                        "lockOwnerEditor, lockTime, lockTimeout, lockToken, isShared, lastShareStateFetchedTimestmap, sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable, tagList) "
+                                                                                                        "lockOwnerEditor, lockTime, lockTimeout, lockToken, isShared, lastShareStateFetchedTimestmap, sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable, tagList, systemTagsEtag, hiddenSystemTagsEtag) "
                                                                                                         "VALUES (?1 , ?2, ?3 , ?4 , ?5 , ?6 , ?7,  ?8 , ?9 , ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, "
-                                                                                                        // Keep the tag base, which only setFileTagBase() changes.
-                                                                                                        "(SELECT tagList FROM metadata WHERE phash == ?1));"),
+                                                                                                        // Keep the tag base and the system tag ETags, which only their own setters change.
+                                                                                                        "(SELECT tagList FROM metadata WHERE phash == ?1), "
+                                                                                                        "(SELECT systemTagsEtag FROM metadata WHERE phash == ?1), "
+                                                                                                        "(SELECT hiddenSystemTagsEtag FROM metadata WHERE phash == ?1));"),
         _db);
     if (!query) {
         qCWarning(lcDb) << "database error:" << query->error();
@@ -1753,6 +1759,37 @@ bool SyncJournalDb::setFileTagBase(const QString &filename, const std::optional<
     query->bindValue(1, phash);
     // A null QString binds SQL NULL; a QByteArray, even an empty one, binds text.
     query->bindValue(2, tags ? QVariant(tags->join(u'\n').toUtf8()) : QVariant(QString{}));
+    if (!query->exec()) {
+        qCWarning(lcDb) << "database error:" << query->error();
+        return false;
+    }
+
+    return true;
+}
+
+bool SyncJournalDb::setSystemTagsEtags(const QString &filename, const std::optional<QByteArray> &etag, const std::optional<QByteArray> &hiddenEtag)
+{
+    QMutexLocker locker(&_mutex);
+
+    qCDebug(lcDb) << "Updating system tag ETags" << filename << etag << hiddenEtag;
+
+    const auto phash = getPHash(filename.toUtf8());
+    if (!checkConnect()) {
+        qCWarning(lcDb) << "Failed to connect database.";
+        return false;
+    }
+
+    const auto query = _queryManager.get(PreparedSqlQueryManager::SetSystemTagsEtagsQuery,
+                                         "UPDATE metadata SET systemTagsEtag = ?2, hiddenSystemTagsEtag = ?3 WHERE phash == ?1;"_ba,
+                                         _db);
+    if (!query) {
+        qCWarning(lcDb) << "database error:" << query->error();
+        return false;
+    }
+    query->bindValue(1, phash);
+    // A null QString binds SQL NULL; a QByteArray, even an empty one, binds text.
+    query->bindValue(2, etag ? QVariant(*etag) : QVariant(QString{}));
+    query->bindValue(3, hiddenEtag ? QVariant(*hiddenEtag) : QVariant(QString{}));
     if (!query->exec()) {
         qCWarning(lcDb) << "database error:" << query->error();
         return false;

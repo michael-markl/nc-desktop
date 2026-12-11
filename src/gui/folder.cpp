@@ -24,8 +24,9 @@
 #include "theme.h"
 #include "filesystem.h"
 #include "filetags.h"
-#include "tagreconciler.h"
+#include "systemtagssync.h"
 #include "personaltags.h"
+#include "tagsyncplanner.h"
 #include "tagsyncstatus.h"
 #include "localdiscoverytracker.h"
 #include "csync_exclude.h"
@@ -103,17 +104,14 @@ Folder::Folder(const FolderDefinition &definition,
     connect(_engine.data(), &SyncEngine::rootEtag, this, &Folder::etagRetrievedFromSyncEngine);
     connect(_engine.data(), &SyncEngine::rootFileIdReceived, this, &Folder::rootFileIdReceivedFromSyncEngine);
     connect(_engine.data(), &SyncEngine::tagSyncFinished, this, [this](const TagSyncResult &result) {
+        _lastSystemTagsEtag = result.rootSystemTagsEtag;
+        _lastHiddenSystemTagsEtag = result.rootHiddenSystemTagsEtag;
         _accountState->tagSyncStatus()->setFolderResult(alias(), result);
     });
-    connect(_accountState->account().data(), &Account::syncPersonalTagsChanged, this, [this] {
-        if (_accountState->account()->syncPersonalTags()) {
-            // Local tags are only read while synchronization is on, so every file needs a look.
-            slotNextSyncFullLocalDiscovery();
-            if (const auto folderMan = FolderMan::instance()) {
-                folderMan->scheduleFolder(this);
-            }
-        }
-    });
+    const auto account = _accountState->account().data();
+    connect(account, &Account::syncPersonalTagsChanged, this, &Folder::slotTagSyncSettingChanged);
+    connect(account, &Account::syncSharedTagsChanged, this, &Folder::slotTagSyncSettingChanged);
+    connect(account, &Account::syncHiddenTagsChanged, this, &Folder::slotTagSyncSettingChanged);
 
     connect(_engine.data(), &SyncEngine::started, this, &Folder::slotSyncStarted, Qt::QueuedConnection);
     connect(_engine.data(), &SyncEngine::finished, this, &Folder::slotSyncFinished, Qt::QueuedConnection);
@@ -467,6 +465,7 @@ void Folder::etagRetrieved(const QByteArray &etag, const QDateTime &tp)
         slotScheduleThisFolder();
     } else {
         probePersonalTagChanges();
+        probeSystemTagChanges();
     }
 
     _accountState->tagLastSuccessfullETagRequest(tp);
@@ -485,6 +484,37 @@ void Folder::probePersonalTagChanges()
             slotScheduleThisFolder();
         }
     });
+}
+
+void Folder::probeSystemTagChanges()
+{
+    // System tag changes do not change ETags either; the system tags sync app has its own.
+    const auto options = _engine->syncOptions().tagSyncOptions();
+    if (!options.shared || _systemTagsProbeRunning || isSyncRunning()) {
+        return;
+    }
+    _systemTagsProbeRunning = true;
+    SystemTagsSync::probeEtags(_accountState->account(),
+                               remotePath(),
+                               this,
+                               [this, hidden = options.hidden](const std::optional<QByteArray> &etag, const std::optional<QByteArray> &hiddenEtag) {
+                                   _systemTagsProbeRunning = false;
+                                   const auto changed =
+                                       (etag && etag != _lastSystemTagsEtag) || (hidden && hiddenEtag && hiddenEtag != _lastHiddenSystemTagsEtag);
+                                   if (changed) {
+                                       qCInfo(lcFolder) << "System tags changed on the server";
+                                       slotScheduleThisFolder();
+                                   }
+                               });
+}
+
+void Folder::slotTagSyncSettingChanged()
+{
+    // Local tags are only read while synchronization is on, so every file needs a look.
+    slotNextSyncFullLocalDiscovery();
+    if (const auto folderMan = FolderMan::instance()) {
+        folderMan->scheduleFolder(this);
+    }
 }
 
 void Folder::etagRetrievedFromSyncEngine(const QByteArray &etag, const QDateTime &time)
@@ -787,11 +817,9 @@ void Folder::slotWatchedPathChanged(const QStringView &path, const ChangeReason 
                 spurious = false;
             }
             // Changing tags only touches extended attributes, not the size or modification time.
-            if (spurious && _engine->syncOptions()._syncPersonalTags
-                && TagReconciler::needsReconcile(record._tagBase,
-                                                         FileTags::readLocalTags(path.toString()),
-                                                         std::nullopt,
-                                                         FileTags::isStorableLocally)) {
+            const auto tagOptions = _engine->syncOptions().tagSyncOptions();
+            if (spurious && (tagOptions.personal || tagOptions.shared)
+                && TagSyncPlanner::needsReconcile(record._tagBase, FileTags::readLocalTags(path.toString()), std::nullopt, tagOptions)) {
                 spurious = false;
             }
         }
@@ -1327,6 +1355,8 @@ SyncOptions Folder::initializeSyncOptions() const
     opt._confirmExternalStorage = cfgFile.confirmExternalStorage();
     opt._moveFilesToTrash = cfgFile.moveToTrash();
     opt._syncPersonalTags = account->syncPersonalTags() && FileTags::isLocalStorageSupported() && PersonalTags::isAvailable(account);
+    opt._syncSharedTags = account->syncSharedTags() && FileTags::isLocalStorageSupported() && SystemTagsSync::isAvailable(account);
+    opt._syncHiddenTags = account->syncHiddenTags() && SystemTagsSync::hiddenTagsAvailable(account);
     opt._vfs = _vfs;
 
     const auto capsMaxConcurrentChunkUploads = account->capabilities().maxConcurrentChunkUploads();

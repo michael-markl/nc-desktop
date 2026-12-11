@@ -10,6 +10,7 @@
 #include "configfile.h"
 #include "discovery.h"
 #include "filetags.h"
+#include "systemtagssync.h"
 #include "helpers.h"
 #include "progressdispatcher.h"
 #include "account.h"
@@ -464,8 +465,13 @@ void DiscoverySingleDirectoryJob::start()
     // Start the actual HTTP job
     auto *lsColJob = new LsColJob(_account, _subPath);
 
-    const auto props = LsColJob::defaultProperties(_isRootPath ? LsColJob::FolderType::RootFolder : LsColJob::FolderType::ChildFolder,
-                                                   _account);
+    auto props = LsColJob::defaultProperties(_isRootPath ? LsColJob::FolderType::RootFolder : LsColJob::FolderType::ChildFolder, _account);
+    if (_requestSystemTags) {
+        props << "http://nextcloud.org/ns:system-tags" << QByteArray(SystemTagsSync::namespaceUri) + ":systemtags-etag";
+        if (_requestHiddenSystemTags) {
+            props << QByteArray(SystemTagsSync::namespaceUri) + ":hidden-systemtags-etag";
+        }
+    }
     lsColJob->setProperties(props);
 
     QObject::connect(lsColJob, &LsColJob::directoryListingIterated,
@@ -537,6 +543,12 @@ void DiscoverySingleDirectoryJob::directoryListingIteratedSlot(const QString &fi
         }
         if (map.contains("size"_L1)) {
             _size = map.value("size"_L1).toInt();
+        }
+        if (map.contains("systemtags-etag"_L1)) {
+            _systemTagsEtag = map.value("systemtags-etag"_L1).toUtf8();
+        }
+        if (map.contains("hidden-systemtags-etag"_L1)) {
+            _hiddenSystemTagsEtag = map.value("hidden-systemtags-etag"_L1).toUtf8();
         }
 
         // all folders will contain both

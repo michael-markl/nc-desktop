@@ -34,6 +34,7 @@
 #include "filetags.h"
 #include "networkjobs.h"
 #include "personaltags.h"
+#include "systemtagssync.h"
 #include "simplesslerrorhandler.h"
 #include "syncengine.h"
 #include "common/filesystembase.h"
@@ -81,6 +82,8 @@ struct CmdOptions
     bool interactive = false;
     bool ignoreHiddenFiles = false;
     bool syncPersonalTags = false;
+    bool syncSharedTags = false;
+    bool syncHiddenTags = false;
     QString exclude;
     QString excludeAnchored;
     QString unsyncedfolders;
@@ -189,6 +192,8 @@ void help()
     std::cout << "  --trust                Trust the SSL certification." << std::endl;
     std::cout << "  --exclude [file]       Exclude list file" << std::endl;
     std::cout << "  --personal-tags        Synchronize local tags with the personal tags server app" << std::endl;
+    std::cout << "  --shared-tags          Synchronize system tags as local \"shared:\" tags (needs the systemtags_sync server app)" << std::endl;
+    std::cout << "  --hidden-tags          With --shared-tags, also synchronize hidden system tags as \"hidden:\" tags (admins only)" << std::endl;
     std::cout << "  --exclude-anchored [file]  Exclude list file, always anchored at the" << std::endl;
     std::cout << "                         sync root regardless of the file's own name" << std::endl;
     std::cout << "                         (use this if --exclude patterns aren't matching," << std::endl;
@@ -299,6 +304,10 @@ CommandMode parseOptions(const QStringList &app_args, CmdOptions *options)
             options->ignoreHiddenFiles = false;
         } else if (option == u"--personal-tags"_s) {
             options->syncPersonalTags = true;
+        } else if (option == u"--shared-tags"_s) {
+            options->syncSharedTags = true;
+        } else if (option == u"--hidden-tags"_s) {
+            options->syncHiddenTags = true;
         } else if (option == u"--non-interactive"_s) {
             options->interactive = false;
         } else if ((option == u"-u"_s || option == u"--user"_s) && it.hasNext() && !it.peekNext().startsWith(u"-"_s)) {
@@ -703,6 +712,14 @@ restart_sync:
     syncOptions._syncPersonalTags = options.syncPersonalTags && FileTags::isLocalStorageSupported() && PersonalTags::isAvailable(account);
     if (options.syncPersonalTags && !syncOptions._syncPersonalTags) {
         qWarning() << "Personal tags are not synchronized: the server has no compatible personal tags app or local tags cannot be stored";
+    }
+    syncOptions._syncSharedTags = options.syncSharedTags && FileTags::isLocalStorageSupported() && SystemTagsSync::isAvailable(account);
+    if (options.syncSharedTags && !syncOptions._syncSharedTags) {
+        qWarning() << "Shared tags are not synchronized: the server has no ready system tags sync app or local tags cannot be stored";
+    }
+    syncOptions._syncHiddenTags = options.syncHiddenTags && SystemTagsSync::hiddenTagsAvailable(account);
+    if (options.syncHiddenTags && !syncOptions._syncHiddenTags) {
+        qWarning() << "Hidden tags are not synchronized: only admins of a server with a ready system tags sync app can";
     }
     SyncEngine engine(account, options.source_dir, syncOptions, folder, &db);
     engine.setIgnoreHiddenFiles(options.ignoreHiddenFiles);

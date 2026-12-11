@@ -19,9 +19,10 @@ namespace OCC
 class TagSyncStatus;
 
 /**
- * @brief The "Personal tags" panel of an account's settings: the account's setting and its status.
+ * @brief The "Tags" panel of an account's settings: which kinds of tags are synchronized, and their status.
  *
- * Hidden while the account cannot synchronize personal tags on this computer.
+ * Each checkbox is shown only if the server and this computer support that kind of tags; the panel
+ * is hidden if they support none.
  */
 class TagsSettingsPanel : public QFrame
 {
@@ -32,11 +33,16 @@ public:
 
 private:
     void updateFromStatus();
-    void setSyncEnabled(bool enabled);
+    void setSyncPersonalTags(bool enabled);
+    void setSyncSharedTags(bool enabled);
+    void setSyncHiddenTags(bool enabled);
 
     AccountPtr _account;
     QPointer<TagSyncStatus> _status;
-    QCheckBox *_enabledCheckBox = nullptr;
+    QCheckBox *_personalCheckBox = nullptr;
+    QCheckBox *_sharedCheckBox = nullptr;
+    QCheckBox *_hiddenCheckBox = nullptr;
+    QLabel *_hiddenNoteLabel = nullptr;
     QLabel *_statusLabel = nullptr;
 };
 

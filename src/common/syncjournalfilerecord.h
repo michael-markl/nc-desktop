@@ -89,6 +89,9 @@ public:
     };
     FolderQuota _folderQuota;
     std::optional<QStringList> _tagBase; //!< Tags both sides last agreed on; std::nullopt if they never did.
+    /// For folders: the system tag ETags whose changes were synchronized; std::nullopt if none were.
+    std::optional<QByteArray> _systemTagsEtag;
+    std::optional<QByteArray> _hiddenSystemTagsEtag;
 };
 
 QDebug& operator<<(QDebug &stream, const SyncJournalFileRecord::EncryptionStatus status);

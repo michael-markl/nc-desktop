@@ -370,6 +370,21 @@ QString Capabilities::personalTagsPushMessage() const
     return _capabilities["personal_tags"].toMap()["push-message"].toString();
 }
 
+int Capabilities::systemTagsSyncApiVersion() const
+{
+    return _capabilities["systemtags_sync"].toMap()["api-version"].toInt();
+}
+
+bool Capabilities::systemTagsSyncReady() const
+{
+    return _capabilities["systemtags_sync"].toMap()["ready"].toBool();
+}
+
+bool Capabilities::systemTagsSyncHiddenTags() const
+{
+    return _capabilities["systemtags_sync"].toMap()["hidden-tags"].toBool();
+}
+
 bool Capabilities::chunkingParallelUploadDisabled() const
 {
     return _capabilities["dav"].toMap()["chunkingParallelUploadDisabled"].toBool();

@@ -13,6 +13,8 @@
 #include "networkjobs.h"
 #include "syncoptions.h"
 
+#include <optional>
+
 #include <QByteArray>
 #include <QObject>
 #include <QStringList>
@@ -490,6 +492,8 @@ private Q_SLOTS:
     void etagRetrieved(const QByteArray &, const QDateTime &tp);
     void etagRetrievedFromSyncEngine(const QByteArray &, const QDateTime &time);
     void probePersonalTagChanges();
+    void probeSystemTagChanges();
+    void slotTagSyncSettingChanged();
 
     void rootFileIdReceivedFromSyncEngine(qint64 fileId, const QByteArray &instanceId);
 
@@ -586,6 +590,10 @@ private:
     QScopedPointer<SyncEngine> _engine;
     QPointer<RequestEtagJob> _requestEtagJob;
     QPointer<JsonApiJob> _personalTagsProbeJob;
+    bool _systemTagsProbeRunning = false;
+    /// The sync folder's system tag ETags after the latest tag synchronization.
+    std::optional<QByteArray> _lastSystemTagsEtag;
+    std::optional<QByteArray> _lastHiddenSystemTagsEtag;
     QByteArray _lastEtag;
     QElapsedTimer _timeSinceLastSyncDone;
     QElapsedTimer _timeSinceLastSyncStart;

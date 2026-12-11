@@ -925,7 +925,8 @@ void SyncEngine::slotItemCompleted(const SyncFileItemPtr &item, const ErrorCateg
 
 void SyncEngine::slotPropagationFinished(OCC::SyncFileItem::Status status)
 {
-    if (!_syncOptions._syncPersonalTags || !_discoveryPhase || _propagator->_abortRequested) {
+    const auto tagOptions = _syncOptions.tagSyncOptions();
+    if ((!tagOptions.personal && !tagOptions.shared) || !_discoveryPhase || _propagator->_abortRequested) {
         finishPropagation(status);
         return;
     }
@@ -939,14 +940,16 @@ void SyncEngine::slotPropagationFinished(OCC::SyncFileItem::Status status)
         }
     }
 
-    _tagSyncJob =
-        new TagSyncJob(_account,
-                               _journal,
-                               _discoveryPhase->_localDir,
-                               _instanceId,
-                               _discoveryPhase->_personalTagCandidates,
-                               transferredPaths,
-                               this);
+    _tagSyncJob = new TagSyncJob(_account,
+                                 _journal,
+                                 _discoveryPhase->_localDir,
+                                 _discoveryPhase->_remoteFolder,
+                                 _instanceId,
+                                 tagOptions,
+                                 _discoveryPhase->_tagCandidates,
+                                 _discoveryPhase->_listedSystemTagsEtags,
+                                 transferredPaths,
+                                 this);
     connect(_tagSyncJob.data(), &TagSyncJob::finished, this, [this, status] {
         const auto aborted = _tagSyncJob->isAborted();
         if (!aborted) {

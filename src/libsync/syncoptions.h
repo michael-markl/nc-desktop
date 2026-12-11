@@ -7,6 +7,7 @@
 #pragma once
 
 #include "owncloudlib.h"
+#include "tagsyncplanner.h"
 #include "common/vfs.h"
 
 #include <QRegularExpression>
@@ -39,6 +40,18 @@ public:
 
     /** If personal tags are synchronized with local file tags */
     bool _syncPersonalTags = false;
+
+    /** If system tags are synchronized with local "shared:" tags */
+    bool _syncSharedTags = false;
+
+    /** If hidden system tags are synchronized with local "hidden:" tags; needs _syncSharedTags */
+    bool _syncHiddenTags = false;
+
+    /** Which kinds of tags are synchronized */
+    [[nodiscard]] TagSyncPlanner::Options tagSyncOptions() const
+    {
+        return {_syncPersonalTags, _syncSharedTags, _syncSharedTags && _syncHiddenTags};
+    }
 
     /** Create a virtual file for new files instead of downloading. May not be null */
     QSharedPointer<Vfs> _vfs;

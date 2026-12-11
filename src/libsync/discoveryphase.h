@@ -132,6 +132,21 @@ public:
                                          QObject *parent = nullptr);
     // Specify that this is the root and we need to check the data-fingerprint
     void setIsRootPath() { _isRootPath = true; }
+    /// Also request the system tags and system tag ETags (`hidden`: also the hidden tag ETag).
+    void setRequestSystemTags(bool hidden)
+    {
+        _requestSystemTags = true;
+        _requestHiddenSystemTags = hidden;
+    }
+    /// The folder's own system tag ETags from the listing; std::nullopt if not served.
+    [[nodiscard]] std::optional<QByteArray> systemTagsEtag() const
+    {
+        return _systemTagsEtag;
+    }
+    [[nodiscard]] std::optional<QByteArray> hiddenSystemTagsEtag() const
+    {
+        return _hiddenSystemTagsEtag;
+    }
     void start();
     void abort();
     [[nodiscard]] bool isFileDropDetected() const;
@@ -171,6 +186,10 @@ private:
     bool _ignoredFirst = false;
     // Set to true if this is the root path and we need to check the data-fingerprint
     bool _isRootPath = false;
+    bool _requestSystemTags = false;
+    bool _requestHiddenSystemTags = false;
+    std::optional<QByteArray> _systemTagsEtag;
+    std::optional<QByteArray> _hiddenSystemTagsEtag;
     // If this directory is an external storage (The first item has 'M' in its permission)
     bool _isExternalStorage = false;
     // If this directory is e2ee
@@ -324,8 +343,11 @@ public:
 
     QStringList _listExclusiveFiles;
 
-    /// Items whose local tags differ from their tag base; reconciled by TagSyncJob after propagation.
-    QStringList _personalTagCandidates;
+    /// Items whose tags need reconciling, with their listed system tags if their folder was listed; handled by TagSyncJob after propagation.
+    QHash<QString, std::optional<RemoteSystemTags>> _tagCandidates;
+
+    /// Folders listed with system tag ETags (visible, hidden), by path; "" is the sync folder.
+    QHash<QString, std::pair<std::optional<QByteArray>, std::optional<QByteArray>>> _listedSystemTagsEtags;
 
     QStringList _forbiddenFilenames;
     QStringList _forbiddenBasenames;

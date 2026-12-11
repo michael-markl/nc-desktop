@@ -59,7 +59,7 @@ private Q_SLOTS:
         TagSyncStatus status(account);
         QCOMPARE(status.state(), TagSyncStatus::State::Unavailable);
         QVERIFY(!status.isAvailable());
-        QCOMPARE(status.text(), u"The server does not support personal tags."_s);
+        QCOMPARE(status.text(), u"The server does not support synchronizing tags."_s);
 
         // An unknown API version counts as missing.
         account->setCapabilities({{u"personal_tags"_s, QVariantMap{{u"api-version"_s, 2}}}});
@@ -81,7 +81,7 @@ private Q_SLOTS:
         QCOMPARE(changed.size(), 2);
         QCOMPARE(status.state(), TagSyncStatus::State::Disabled);
         QVERIFY(status.isAvailable());
-        QCOMPARE(status.text(), u"Personal tags are not synchronized."_s);
+        QCOMPARE(status.text(), u"Tags are not synchronized."_s);
 
         account->setSyncPersonalTags(true);
         QCOMPARE(status.state(), TagSyncStatus::State::Waiting);
@@ -125,6 +125,45 @@ private Q_SLOTS:
         QCOMPARE(changed.size(), signals_);
     }
 
+    void testSystemTagsAloneMakeItAvailable()
+    {
+        const auto account = Account::create();
+        TagSyncStatus status(account);
+
+        // Not ready yet: clients must not rely on the app's ETags.
+        account->setCapabilities({{u"systemtags_sync"_s, QVariantMap{{u"api-version"_s, 1}, {u"ready"_s, false}}}});
+        QVERIFY(!status.isAvailable());
+
+        account->setCapabilities({{u"systemtags_sync"_s, QVariantMap{{u"api-version"_s, 1}, {u"ready"_s, true}, {u"hidden-tags"_s, false}}}});
+        QVERIFY(status.isAvailable());
+        QVERIFY(status.sharedTagsAvailable());
+        QVERIFY(!status.personalTagsAvailable());
+        QVERIFY(!status.hiddenTagsAvailable());
+        QCOMPARE(status.state(), TagSyncStatus::State::Waiting);
+
+        // Turning off the only available kind disables synchronization; turning off an unavailable kind does not.
+        account->setSyncPersonalTags(false);
+        QCOMPARE(status.state(), TagSyncStatus::State::Waiting);
+        account->setSyncSharedTags(false);
+        QCOMPARE(status.state(), TagSyncStatus::State::Disabled);
+
+        account->setCapabilities({{u"systemtags_sync"_s, QVariantMap{{u"api-version"_s, 1}, {u"ready"_s, true}, {u"hidden-tags"_s, true}}}});
+        QVERIFY(status.hiddenTagsAvailable());
+    }
+
+    void testUnsharedTagsAreReported()
+    {
+        const auto account = Account::create();
+        account->setCapabilities(personalTagsCapabilities());
+        TagSyncStatus status(account);
+        auto result = resultAt(QTime(9, 0));
+        result.unsharedTags = 2;
+        status.setFolderResult(u"one"_s, result);
+
+        QCOMPARE(status.state(), TagSyncStatus::State::Problems);
+        QVERIFY(status.text().contains(u"2 tag(s) could not be shared with the server."_s));
+    }
+
     void testChangingTheSettingForgetsResults()
     {
         const auto account = Account::create();
@@ -135,6 +174,10 @@ private Q_SLOTS:
 
         account->setSyncPersonalTags(false);
         account->setSyncPersonalTags(true);
+        QCOMPARE(status.state(), TagSyncStatus::State::Waiting);
+
+        status.setFolderResult(u"one"_s, resultAt(QTime(9, 0), 0, 0, 1));
+        account->setSyncHiddenTags(true);
         QCOMPARE(status.state(), TagSyncStatus::State::Waiting);
     }
 };

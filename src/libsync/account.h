@@ -422,6 +422,14 @@ public:
     [[nodiscard]] bool syncPersonalTags() const;
     void setSyncPersonalTags(bool enabled);
 
+    /** Whether the user wants system tags synchronized as local "shared:" tags, if the server supports it. */
+    [[nodiscard]] bool syncSharedTags() const;
+    void setSyncSharedTags(bool enabled);
+
+    /** Whether the user wants hidden system tags synchronized as local "hidden:" tags; admins only. */
+    [[nodiscard]] bool syncHiddenTags() const;
+    void setSyncHiddenTags(bool enabled);
+
     /** in kbyte/s */
     [[nodiscard]] unsigned int uploadLimit() const;
     void setUploadLimit(unsigned int kbytes);
@@ -524,6 +532,8 @@ Q_SIGNALS:
     void uploadLimitSettingChanged();
     void downloadLimitSettingChanged();
     void syncPersonalTagsChanged();
+    void syncSharedTagsChanged();
+    void syncHiddenTagsChanged();
     void uploadLimitChanged();
     void downloadLimitChanged();
     void termsOfServiceNeedToBeChecked();
@@ -626,6 +636,8 @@ private:
     AccountNetworkTransferLimitSetting _uploadLimitSetting = AccountNetworkTransferLimitSetting::NoLimit;
     AccountNetworkTransferLimitSetting _downloadLimitSetting = AccountNetworkTransferLimitSetting::NoLimit;
     bool _syncPersonalTags = true;
+    bool _syncSharedTags = true;
+    bool _syncHiddenTags = false;
     unsigned int _uploadLimit = 0;
     unsigned int _downloadLimit = 0;
     bool _serverHasValidSubscription = false;

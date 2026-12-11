@@ -163,8 +163,11 @@ private:
      */
     void processFile(PathTuple, const LocalInfo &, const RemoteInfo &, const SyncJournalFileRecord &);
 
-    /** Remember the item for TagSyncJob if its local tags differ from its tag base. */
-    void queuePersonalTagSync(const PathTuple &path, const LocalInfo &localEntry, const RemoteInfo &serverEntry, const SyncJournalFileRecord &dbEntry);
+    /** Remember the item for TagSyncJob if its local or listed tags differ from its tag base. */
+    void queueTagSync(const PathTuple &path, const LocalInfo &localEntry, const RemoteInfo &serverEntry, const SyncJournalFileRecord &dbEntry);
+
+    /** Whether the system tags below a folder changed since they were last synchronized, so it must be listed again. */
+    [[nodiscard]] bool systemTagsChanged(const RemoteInfo &serverEntry, const SyncJournalFileRecord &dbEntry) const;
 
     void postProcessServerNew(const SyncFileItemPtr &item,
                               PathTuple &path,
