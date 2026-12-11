@@ -65,7 +65,8 @@ inline QByteArray generateEtag() {
 }
 // generates a value as seen in `oc:id` attributes (file ID + instance ID)
 inline QByteArray generateFileId() {
-    return QByteArray::number(OCC::Utility::rand(), 10) + "oc1x2y3z4w";
+    // Like the server, pad the numeric part to at least eight digits.
+    return QByteArray::number(OCC::Utility::rand(), 10).rightJustified(8, '0') + "oc1x2y3z4w";
 }
 
 class PathComponents : public QStringList {
