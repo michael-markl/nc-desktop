@@ -299,5 +299,7 @@ QNetworkReply *FakeSystemTagsServer::catalog(QNetworkAccessManager::Operation op
                                                                                             boolText(tag.canAssign || admin));
     }
     xml += u"</d:multistatus>"_s;
-    return new FakePropfindReply(xml.toUtf8(), op, request, parent);
+    auto reply = new FakePropfindReply(xml.toUtf8(), op, request, parent);
+    reply->open(QIODevice::ReadOnly);
+    return reply;
 }
