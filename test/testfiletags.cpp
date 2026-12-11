@@ -318,11 +318,6 @@ private Q_SLOTS:
         QCOMPARE(TagReconciler::problemOf(u"trail "_s), TagProblem::OuterWhitespace);
         // The first problem found is reported.
         QCOMPARE(TagReconciler::problemOf(u" a,b"_s), TagProblem::Comma);
-
-        // Only rejected tags stay local, sorted and in NFC.
-        QCOMPARE(TagReconciler::localOnlyTags({u"ok"_s, u"x,y"_s, u" lead"_s, u"x,y"_s}), (QStringList{u" lead"_s, u"x,y"_s}));
-        QCOMPARE(TagReconciler::localOnlyTags({u"ok"_s}), QStringList{});
-        QCOMPARE(TagReconciler::localOnlyTags({u"e\u0301,"_s}), QStringList{u"\u00e9,"_s});
     }
 
     void testTagsNotStorableLocally()

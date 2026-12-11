@@ -186,10 +186,10 @@ AccountSettings::AccountSettings(AccountState *accountState, QWidget *parent)
     _ui->verticalLayout_2->removeWidget(_ui->fileProviderMaintenancePanel);
     _ui->verticalLayout_2->removeWidget(_ui->accountActionsPanel);
     _ui->connectionSettingsPanel->hide();
-    auto *personalTagsPanel = new TagsSettingsPanel(_accountState->account(), _accountState->tagSyncStatus(), this);
+    auto *tagsPanel = new TagsSettingsPanel(_accountState->account(), _accountState->tagSyncStatus(), this);
     _ui->verticalLayout_2->insertWidget(0, _ui->accountShortcutsPanel);
     _ui->verticalLayout_2->insertWidget(1, _ui->syncFoldersPanel);
-    _ui->verticalLayout_2->insertWidget(2, personalTagsPanel);
+    _ui->verticalLayout_2->insertWidget(2, tagsPanel);
     _ui->verticalLayout_2->insertWidget(3, _ui->fileProviderMaintenancePanel);
     _ui->verticalLayout_2->insertWidget(4, _encryptionPanel);
     _ui->verticalLayout_2->insertWidget(5, _ui->accountStatusPanel);
