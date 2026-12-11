@@ -20,8 +20,8 @@ namespace
 
 using Namespace = TagSyncPlanner::Namespace;
 
-constexpr auto sharedPrefix = "shared:"_L1;
-constexpr auto hiddenPrefix = "hidden:"_L1;
+constexpr auto sharedPrefix = "shared/"_L1;
+constexpr auto hiddenPrefix = "hidden/"_L1;
 constexpr auto prefixLength = 7;
 constexpr auto maxSystemTagBytes = 64;
 constexpr auto allNamespaces = {Namespace::Personal, Namespace::Shared, Namespace::Hidden};

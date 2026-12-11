@@ -113,7 +113,7 @@ QString TagSyncStatus::text() const
         text += u' ' + tr("The tags of %n file(s) could not be synchronized and will be retried.", nullptr, failedItems);
     }
     if (unsharedTags > 0) {
-        //: %n is the number of local "shared:" or "hidden:" tags the server did not accept, for example without permission
+        //: %n is the number of local "shared/" or "hidden/" tags the server did not accept, for example without permission
         text += u' ' + tr("%n tag(s) could not be shared with the server.", nullptr, unsharedTags);
     }
     if (requestFailed) {

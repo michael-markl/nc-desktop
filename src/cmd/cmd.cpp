@@ -192,8 +192,8 @@ void help()
     std::cout << "  --trust                Trust the SSL certification." << std::endl;
     std::cout << "  --exclude [file]       Exclude list file" << std::endl;
     std::cout << "  --personal-tags        Synchronize local tags with the personal tags server app" << std::endl;
-    std::cout << "  --shared-tags          Synchronize system tags as local \"shared:\" tags (needs the systemtags_sync server app)" << std::endl;
-    std::cout << "  --hidden-tags          With --shared-tags, also synchronize hidden system tags as \"hidden:\" tags (admins only)" << std::endl;
+    std::cout << "  --shared-tags          Synchronize system tags as local \"shared/\" tags (needs the systemtags_sync server app)" << std::endl;
+    std::cout << "  --hidden-tags          With --shared-tags, also synchronize hidden system tags as \"hidden/\" tags (admins only)" << std::endl;
     std::cout << "  --exclude-anchored [file]  Exclude list file, always anchored at the" << std::endl;
     std::cout << "                         sync root regardless of the file's own name" << std::endl;
     std::cout << "                         (use this if --exclude patterns aren't matching," << std::endl;

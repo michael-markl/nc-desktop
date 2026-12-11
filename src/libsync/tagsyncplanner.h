@@ -18,8 +18,8 @@ namespace OCC
 /**
  * @brief Plans the tag changes of one file across personal tags, system tags and hidden system tags.
  *
- * Local tags carry their kind in a prefix: `Work` is a personal tag, `shared:Work` the visible
- * system tag `Work`, `hidden:Work` the hidden system tag `Work`. Each kind (namespace) is
+ * Local tags carry their kind in a prefix: `Work` is a personal tag, `shared/Work` the visible
+ * system tag `Work`, `hidden/Work` the hidden system tag `Work`. Each kind (namespace) is
  * reconciled on its own with TagReconciler; the other namespaces' local tags are carried through
  * unchanged. The tag base keeps one list in local form. See doc/personal-tags.md.
  */
@@ -84,7 +84,7 @@ public:
         QStringList hidden;
     };
 
-    /// Whether @p tag starts with `shared:` or `hidden:`, in any case.
+    /// Whether @p tag starts with `shared/` or `hidden/`, in any case.
     [[nodiscard]] static bool hasReservedPrefix(const QString &tag);
     [[nodiscard]] static Namespace namespaceOf(const QString &localTag);
     /// The tag name without the prefix.

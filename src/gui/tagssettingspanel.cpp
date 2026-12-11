@@ -41,7 +41,7 @@ TagsSettingsPanel::TagsSettingsPanel(AccountPtr account, TagSyncStatus *status, 
     _personalCheckBox->setObjectName(u"personalTagsEnabledCheckBox"_s);
     layout->addWidget(_personalCheckBox);
 
-    _sharedCheckBox = new QCheckBox(tr("Synchronize shared tags (shown locally as \"shared:Name\")"), this);
+    _sharedCheckBox = new QCheckBox(tr("Synchronize shared tags (shown locally as \"shared/Name\")"), this);
     _sharedCheckBox->setObjectName(u"sharedTagsEnabledCheckBox"_s);
     layout->addWidget(_sharedCheckBox);
 
@@ -49,7 +49,7 @@ TagsSettingsPanel::TagsSettingsPanel(AccountPtr account, TagSyncStatus *status, 
     _hiddenCheckBox->setObjectName(u"hiddenTagsEnabledCheckBox"_s);
     layout->addWidget(_hiddenCheckBox);
 
-    _hiddenNoteLabel = new QLabel(tr("Hidden tags are shown locally as \"hidden:Name\". They can control retention and access rules on the server."), this);
+    _hiddenNoteLabel = new QLabel(tr("Hidden tags are shown locally as \"hidden/Name\". They can control retention and access rules on the server."), this);
     _hiddenNoteLabel->setObjectName(u"hiddenTagsNoteLabel"_s);
     _hiddenNoteLabel->setWordWrap(true);
     layout->addWidget(_hiddenNoteLabel);

@@ -96,9 +96,9 @@ private Q_SLOTS:
         server.assign(u"B"_s, u"Folder"_s);
         QVERIFY(fakeFolder.syncOnce());
 
-        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared:Work"_s});
-        QCOMPARE(localTags(fakeFolder, u"B"_s), QStringList{u"shared:Folder"_s});
-        QCOMPARE(tagBase(fakeFolder, u"A/a1"_s), std::optional<QStringList>(QStringList{u"shared:Work"_s}));
+        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared/Work"_s});
+        QCOMPARE(localTags(fakeFolder, u"B"_s), QStringList{u"shared/Folder"_s});
+        QCOMPARE(tagBase(fakeFolder, u"A/a1"_s), std::optional<QStringList>(QStringList{u"shared/Work"_s}));
         QCOMPARE(server.relationRequests, 0);
     }
 
@@ -119,7 +119,7 @@ private Q_SLOTS:
         server.assign(u"B/b1"_s, u"Project"_s);
         server.listedPaths.clear();
         QVERIFY(fakeFolder.syncOnce());
-        QCOMPARE(localTags(fakeFolder, u"B/b1"_s), QStringList{u"shared:Project"_s});
+        QCOMPARE(localTags(fakeFolder, u"B/b1"_s), QStringList{u"shared/Project"_s});
         QVERIFY(server.listedPaths.contains(u"B"_s));
         QVERIFY(!server.listedPaths.contains(u"A"_s));
     }
@@ -133,16 +133,16 @@ private Q_SLOTS:
         QVERIFY(fakeFolder.syncOnce());
 
         // An existing tag is assigned, a new one is created.
-        setLocalTags(fakeFolder, u"A/a1"_s, {u"shared:Work"_s, u"shared:New"_s, u"Personal"_s});
+        setLocalTags(fakeFolder, u"A/a1"_s, {u"shared/Work"_s, u"shared/New"_s, u"Personal"_s});
         QVERIFY(fakeFolder.syncOnce());
         QCOMPARE(server.tags(u"A/a1"_s), (QStringList{u"New"_s, u"Work"_s}));
-        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), FileTags::normalized({u"Personal"_s, u"shared:New"_s, u"shared:Work"_s}));
+        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), FileTags::normalized({u"Personal"_s, u"shared/New"_s, u"shared/Work"_s}));
 
         // A local removal is removed on the server; the personal tag stays untouched.
-        setLocalTags(fakeFolder, u"A/a1"_s, {u"shared:New"_s, u"Personal"_s});
+        setLocalTags(fakeFolder, u"A/a1"_s, {u"shared/New"_s, u"Personal"_s});
         QVERIFY(fakeFolder.syncOnce());
         QCOMPARE(server.tags(u"A/a1"_s), QStringList{u"New"_s});
-        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), FileTags::normalized({u"Personal"_s, u"shared:New"_s}));
+        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), FileTags::normalized({u"Personal"_s, u"shared/New"_s}));
     }
 
     void testNamesAndPrefixesIgnoreCase()
@@ -153,12 +153,12 @@ private Q_SLOTS:
         server.createTag(u"Work"_s);
         QVERIFY(fakeFolder.syncOnce());
 
-        setLocalTags(fakeFolder, u"A/a1"_s, {u"Shared:work"_s});
+        setLocalTags(fakeFolder, u"A/a1"_s, {u"Shared/work"_s});
         QVERIFY(fakeFolder.syncOnce());
         QVERIFY(fakeFolder.syncOnce());
 
         QCOMPARE(server.tags(u"A/a1"_s), QStringList{u"Work"_s});
-        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared:Work"_s});
+        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared/Work"_s});
     }
 
     void testServerRenameBecomesALocalRename()
@@ -172,7 +172,7 @@ private Q_SLOTS:
         server.renameTag(server.tagId(u"Work"_s), u"Projects"_s);
         QVERIFY(fakeFolder.syncOnce());
 
-        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared:Projects"_s});
+        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared/Projects"_s});
         QCOMPARE(server.tags(u"A/a1"_s), QStringList{u"Projects"_s});
     }
 
@@ -184,12 +184,12 @@ private Q_SLOTS:
         server.createTag(u"Approved"_s, true, false);
         server.assign(u"A/a1"_s, u"Approved"_s);
         QVERIFY(fakeFolder.syncOnce());
-        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared:Approved"_s});
+        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared/Approved"_s});
 
         setLocalTags(fakeFolder, u"A/a1"_s, {});
         QVERIFY(fakeFolder.syncOnce());
 
-        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared:Approved"_s});
+        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared/Approved"_s});
         QCOMPARE(server.tags(u"A/a1"_s), QStringList{u"Approved"_s});
         QCOMPARE(server.relationRequests, 0);
     }
@@ -202,12 +202,12 @@ private Q_SLOTS:
         server.creationForbidden = true;
         QVERIFY(fakeFolder.syncOnce());
 
-        setLocalTags(fakeFolder, u"A/a1"_s, {u"shared:Brand"_s});
+        setLocalTags(fakeFolder, u"A/a1"_s, {u"shared/Brand"_s});
         const auto result = syncAndGetResult(fakeFolder);
 
         QCOMPARE(result.unsharedTags, 1);
         QCOMPARE(server.tags(u"A/a1"_s), QStringList{});
-        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared:Brand"_s});
+        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"shared/Brand"_s});
     }
 
     void testHiddenTagsNeedTheOptionAndAdminRights()
@@ -231,14 +231,14 @@ private Q_SLOTS:
         // An admin with the option: synchronized both ways.
         setUp(fakeFolder, server, true, true);
         QVERIFY(fakeFolder.syncOnce());
-        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"hidden:Retention"_s});
+        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"hidden/Retention"_s});
 
         setLocalTags(fakeFolder, u"A/a1"_s, {});
         QVERIFY(fakeFolder.syncOnce());
         QCOMPARE(server.tags(u"A/a1"_s, false), QStringList{});
 
         // A hidden tag that does not exist is not created.
-        setLocalTags(fakeFolder, u"A/a2"_s, {u"hidden:Made up"_s});
+        setLocalTags(fakeFolder, u"A/a2"_s, {u"hidden/Made up"_s});
         const auto result = syncAndGetResult(fakeFolder);
         QCOMPARE(result.unsharedTags, 1);
         QCOMPARE(server.tagId(u"Made up"_s), QString{});
@@ -254,11 +254,11 @@ private Q_SLOTS:
 
         server.failRelationsWith = 500;
         server.assign(u"A/a2"_s, u"Remote"_s);
-        setLocalTags(fakeFolder, u"A/a1"_s, {u"shared:Work"_s});
+        setLocalTags(fakeFolder, u"A/a1"_s, {u"shared/Work"_s});
         const auto failed = syncAndGetResult(fakeFolder);
         QCOMPARE(failed.failedItems, 1);
         QCOMPARE(server.tags(u"A/a1"_s), QStringList{});
-        QCOMPARE(localTags(fakeFolder, u"A/a2"_s), QStringList{u"shared:Remote"_s});
+        QCOMPARE(localTags(fakeFolder, u"A/a2"_s), QStringList{u"shared/Remote"_s});
 
         server.failRelationsWith = 0;
         server.listedPaths.clear();
@@ -278,11 +278,11 @@ private Q_SLOTS:
             return personalServer.handle(op, request, outgoingData, &fakeFolder.syncEngine());
         });
 
-        setLocalTags(fakeFolder, u"A/a2"_s, {u"Mine"_s, u"shared:Ours"_s});
+        setLocalTags(fakeFolder, u"A/a2"_s, {u"Mine"_s, u"shared/Ours"_s});
         QVERIFY(fakeFolder.syncOnce());
 
         QCOMPARE(personalServer.tags(fakeFolder.remoteModifier().find(u"A/a2"_s)->numericFileId().toLongLong()), QStringList{u"Mine"_s});
-        QCOMPARE(localTags(fakeFolder, u"A/a2"_s), FileTags::normalized({u"Mine"_s, u"shared:Ours"_s}));
+        QCOMPARE(localTags(fakeFolder, u"A/a2"_s), FileTags::normalized({u"Mine"_s, u"shared/Ours"_s}));
         QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{});
         QCOMPARE(systemServer.tags(u"A/a2"_s), QStringList{});
     }
@@ -303,12 +303,12 @@ private Q_SLOTS:
         personalServer.setTags(fileId, {u"Theirs"_s});
         systemServer.assign(u"A/a1"_s, u"Team"_s);
 
-        setLocalTags(fakeFolder, u"A/a1"_s, {u"Mine"_s, u"shared:Ours"_s});
+        setLocalTags(fakeFolder, u"A/a1"_s, {u"Mine"_s, u"shared/Ours"_s});
         QVERIFY(fakeFolder.syncOnce());
 
         QCOMPARE(personalServer.tags(fileId), (QStringList{u"Mine"_s, u"Theirs"_s}));
         QCOMPARE(systemServer.tags(u"A/a1"_s), (QStringList{u"Ours"_s, u"Team"_s}));
-        const auto expected = FileTags::normalized({u"Mine"_s, u"Theirs"_s, u"shared:Ours"_s, u"shared:Team"_s});
+        const auto expected = FileTags::normalized({u"Mine"_s, u"Theirs"_s, u"shared/Ours"_s, u"shared/Team"_s});
         QCOMPARE(localTags(fakeFolder, u"A/a1"_s), expected);
         QCOMPARE(tagBase(fakeFolder, u"A/a1"_s), std::optional<QStringList>(expected));
     }
