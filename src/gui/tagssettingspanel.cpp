@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#include "personaltagssettingspanel.h"
+#include "tagssettingspanel.h"
 
 #include "account.h"
 #include "accountmanager.h"
 #include "localonlytagsdialog.h"
-#include "personaltagsyncstatus.h"
+#include "tagsyncstatus.h"
 
 #include <QCheckBox>
 #include <QHBoxLayout>
@@ -22,7 +22,7 @@ using namespace Qt::StringLiterals;
 namespace OCC
 {
 
-PersonalTagsSettingsPanel::PersonalTagsSettingsPanel(AccountPtr account, PersonalTagSyncStatus *status, QWidget *parent)
+TagsSettingsPanel::TagsSettingsPanel(AccountPtr account, TagSyncStatus *status, QWidget *parent)
     : QFrame(parent)
     , _account(std::move(account))
     , _status(status)
@@ -56,15 +56,15 @@ PersonalTagsSettingsPanel::PersonalTagsSettingsPanel(AccountPtr account, Persona
     buttonLayout->addStretch();
     layout->addLayout(buttonLayout);
 
-    connect(_enabledCheckBox, &QCheckBox::toggled, this, &PersonalTagsSettingsPanel::setSyncEnabled);
-    connect(_localOnlyTagsButton, &QPushButton::clicked, this, &PersonalTagsSettingsPanel::showLocalOnlyTags);
+    connect(_enabledCheckBox, &QCheckBox::toggled, this, &TagsSettingsPanel::setSyncEnabled);
+    connect(_localOnlyTagsButton, &QPushButton::clicked, this, &TagsSettingsPanel::showLocalOnlyTags);
     if (_status) {
-        connect(_status, &PersonalTagSyncStatus::changed, this, &PersonalTagsSettingsPanel::updateFromStatus);
+        connect(_status, &TagSyncStatus::changed, this, &TagsSettingsPanel::updateFromStatus);
     }
     updateFromStatus();
 }
 
-void PersonalTagsSettingsPanel::updateFromStatus()
+void TagsSettingsPanel::updateFromStatus()
 {
     const auto available = _status && _status->isAvailable();
     setVisible(available);
@@ -78,7 +78,7 @@ void PersonalTagsSettingsPanel::updateFromStatus()
     _localOnlyTagsButton->setVisible(!_status->localOnlyTags().isEmpty());
 }
 
-void PersonalTagsSettingsPanel::showLocalOnlyTags()
+void TagsSettingsPanel::showLocalOnlyTags()
 {
     if (!_status) {
         return;
@@ -88,7 +88,7 @@ void PersonalTagsSettingsPanel::showLocalOnlyTags()
     dialog->open();
 }
 
-void PersonalTagsSettingsPanel::setSyncEnabled(bool enabled)
+void TagsSettingsPanel::setSyncEnabled(bool enabled)
 {
     if (enabled == _account->syncPersonalTags()) {
         return;

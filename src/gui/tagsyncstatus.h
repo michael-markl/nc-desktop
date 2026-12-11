@@ -6,7 +6,7 @@
 #pragma once
 
 #include "accountfwd.h"
-#include "personaltagsyncresult.h"
+#include "tagsyncresult.h"
 
 #include <QHash>
 #include <QObject>
@@ -21,7 +21,7 @@ namespace OCC
  * Each sync folder reports the result of its latest run; the status shows the newest run and
  * whether any folder's latest run had problems.
  */
-class PersonalTagSyncStatus : public QObject
+class TagSyncStatus : public QObject
 {
     Q_OBJECT
 
@@ -40,7 +40,7 @@ public:
     };
     Q_ENUM(State)
 
-    explicit PersonalTagSyncStatus(AccountPtr account, QObject *parent = nullptr);
+    explicit TagSyncStatus(AccountPtr account, QObject *parent = nullptr);
 
     [[nodiscard]] State state() const;
 
@@ -55,7 +55,7 @@ public:
     [[nodiscard]] QMap<QString, QStringList> localOnlyTags() const;
 
     /// Records the latest run of the sync folder @p folderId.
-    void setFolderResult(const QString &folderId, const PersonalTagSyncResult &result);
+    void setFolderResult(const QString &folderId, const TagSyncResult &result);
 
     /// Forgets the sync folder @p folderId, for example after it was removed.
     void removeFolder(const QString &folderId);
@@ -65,7 +65,7 @@ Q_SIGNALS:
 
 private:
     AccountPtr _account;
-    QHash<QString, PersonalTagSyncResult> _folderResults;
+    QHash<QString, TagSyncResult> _folderResults;
 };
 
 }

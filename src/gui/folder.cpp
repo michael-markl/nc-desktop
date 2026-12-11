@@ -24,9 +24,9 @@
 #include "theme.h"
 #include "filesystem.h"
 #include "filetags.h"
-#include "personaltagreconciler.h"
+#include "tagreconciler.h"
 #include "personaltags.h"
-#include "personaltagsyncstatus.h"
+#include "tagsyncstatus.h"
 #include "localdiscoverytracker.h"
 #include "csync_exclude.h"
 #include "common/vfs.h"
@@ -102,8 +102,8 @@ Folder::Folder(const FolderDefinition &definition,
     connect(_accountState.data(), &AccountState::isConnectedChanged, this, &Folder::canSyncChanged);
     connect(_engine.data(), &SyncEngine::rootEtag, this, &Folder::etagRetrievedFromSyncEngine);
     connect(_engine.data(), &SyncEngine::rootFileIdReceived, this, &Folder::rootFileIdReceivedFromSyncEngine);
-    connect(_engine.data(), &SyncEngine::personalTagSyncFinished, this, [this](const PersonalTagSyncResult &result) {
-        _accountState->personalTagSyncStatus()->setFolderResult(alias(), result);
+    connect(_engine.data(), &SyncEngine::tagSyncFinished, this, [this](const TagSyncResult &result) {
+        _accountState->tagSyncStatus()->setFolderResult(alias(), result);
     });
     connect(_accountState->account().data(), &Account::syncPersonalTagsChanged, this, [this] {
         if (_accountState->account()->syncPersonalTags()) {
@@ -188,7 +188,7 @@ Folder::~Folder()
     _engine.reset();
 
     if (_accountState) {
-        _accountState->personalTagSyncStatus()->removeFolder(alias());
+        _accountState->tagSyncStatus()->removeFolder(alias());
     }
 
     // macOS sandbox: _securityScopedAccess is declared as the first member,
@@ -788,7 +788,7 @@ void Folder::slotWatchedPathChanged(const QStringView &path, const ChangeReason 
             }
             // Changing tags only touches extended attributes, not the size or modification time.
             if (spurious && _engine->syncOptions()._syncPersonalTags
-                && PersonalTagReconciler::needsReconcile(record._tagBase,
+                && TagReconciler::needsReconcile(record._tagBase,
                                                          FileTags::readLocalTags(path.toString()),
                                                          std::nullopt,
                                                          FileTags::isStorableLocally)) {

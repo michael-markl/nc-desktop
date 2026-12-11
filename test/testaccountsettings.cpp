@@ -30,7 +30,7 @@
 #include "accountsettings.h"
 #include "filetags.h"
 #include "localonlytagsdialog.h"
-#include "personaltagsyncstatus.h"
+#include "tagsyncstatus.h"
 
 #include <QCheckBox>
 #include <QDir>
@@ -312,22 +312,22 @@ private Q_SLOTS:
         account->setCapabilities({{QStringLiteral("personal_tags"), QVariantMap{{QStringLiteral("api-version"), 1}}}});
         QVERIFY(!panel->isHidden());
         QVERIFY(checkBox->isChecked());
-        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+        QCOMPARE(statusLabel->text(), accountState.tagSyncStatus()->text());
 
         // The checkbox changes only this account's setting, and the status follows.
         checkBox->click();
         QVERIFY(!account->syncPersonalTags());
-        QCOMPARE(accountState.personalTagSyncStatus()->state(), PersonalTagSyncStatus::State::Disabled);
-        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+        QCOMPARE(accountState.tagSyncStatus()->state(), TagSyncStatus::State::Disabled);
+        QCOMPARE(statusLabel->text(), accountState.tagSyncStatus()->text());
 
         // A change of the setting elsewhere is shown, and a reported run updates the status.
         account->setSyncPersonalTags(true);
         QVERIFY(checkBox->isChecked());
-        auto result = PersonalTagSyncResult{};
+        auto result = TagSyncResult{};
         result.finishedAt = QDateTime::currentDateTimeUtc();
         result.failedItems = 1;
-        accountState.personalTagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
-        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+        accountState.tagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
+        QCOMPARE(statusLabel->text(), accountState.tagSyncStatus()->text());
         QVERIFY(statusLabel->text().contains(QStringLiteral("could not be synchronized")));
 
         account->setCapabilities({});
@@ -348,11 +348,11 @@ private Q_SLOTS:
         QVERIFY(button);
         QVERIFY(button->isHidden());
 
-        auto result = PersonalTagSyncResult{};
+        auto result = TagSyncResult{};
         result.finishedAt = QDateTime::currentDateTimeUtc();
         result.localOnlyTags = {{QStringLiteral("a,b"), {QStringLiteral("/sync/one.txt"), QStringLiteral("/sync/two.txt")}},
                                 {QStringLiteral("trail "), {QStringLiteral("/sync/one.txt")}}};
-        accountState.personalTagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
+        accountState.tagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
         QVERIFY(!button->isHidden());
 
         button->click();
@@ -361,16 +361,16 @@ private Q_SLOTS:
         QCOMPARE(tree->topLevelItemCount(), 2);
         const auto *comma = tree->topLevelItem(0);
         QCOMPARE(comma->text(0), QStringLiteral("a,b"));
-        QCOMPARE(comma->text(1), LocalOnlyTagsDialog::reasonText(PersonalTagReconciler::TagProblem::Comma));
+        QCOMPARE(comma->text(1), LocalOnlyTagsDialog::reasonText(TagReconciler::TagProblem::Comma));
         QCOMPARE(comma->childCount(), 2);
         QCOMPARE(comma->child(0)->text(0), QDir::toNativeSeparators(QStringLiteral("/sync/one.txt")));
         QCOMPARE(comma->child(1)->text(0), QDir::toNativeSeparators(QStringLiteral("/sync/two.txt")));
-        QCOMPARE(tree->topLevelItem(1)->text(1), LocalOnlyTagsDialog::reasonText(PersonalTagReconciler::TagProblem::OuterWhitespace));
+        QCOMPARE(tree->topLevelItem(1)->text(1), LocalOnlyTagsDialog::reasonText(TagReconciler::TagProblem::OuterWhitespace));
         tree->window()->close();
 
         // Once the tags are gone, the button is hidden again.
         result.localOnlyTags.clear();
-        accountState.personalTagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
+        accountState.tagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
         QVERIFY(button->isHidden());
     }
 

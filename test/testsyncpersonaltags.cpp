@@ -431,9 +431,9 @@ private Q_SLOTS:
         FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
         FakePersonalTagsServer server;
         setUp(fakeFolder, server);
-        QSignalSpy spy(&fakeFolder.syncEngine(), &SyncEngine::personalTagSyncFinished);
+        QSignalSpy spy(&fakeFolder.syncEngine(), &SyncEngine::tagSyncFinished);
         const auto lastResult = [&spy] {
-            return spy.constLast().constFirst().value<PersonalTagSyncResult>();
+            return spy.constLast().constFirst().value<TagSyncResult>();
         };
         const auto localPath = [&fakeFolder](const QString &path) {
             return fakeFolder.localPath() + path;
@@ -541,9 +541,9 @@ private Q_SLOTS:
         FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
         FakePersonalTagsServer server;
         setUp(fakeFolder, server);
-        QSignalSpy spy(&fakeFolder.syncEngine(), &SyncEngine::personalTagSyncFinished);
+        QSignalSpy spy(&fakeFolder.syncEngine(), &SyncEngine::tagSyncFinished);
         const auto lastResult = [&spy] {
-            return spy.constLast().constFirst().value<PersonalTagSyncResult>();
+            return spy.constLast().constFirst().value<TagSyncResult>();
         };
 
         QVERIFY(fakeFolder.syncOnce());
@@ -589,7 +589,7 @@ private Q_SLOTS:
         FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
         FakePersonalTagsServer server;
         setUp(fakeFolder, server, false);
-        QSignalSpy spy(&fakeFolder.syncEngine(), &SyncEngine::personalTagSyncFinished);
+        QSignalSpy spy(&fakeFolder.syncEngine(), &SyncEngine::tagSyncFinished);
         QVERIFY(fakeFolder.syncOnce());
         QCOMPARE(spy.size(), 0);
     }

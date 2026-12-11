@@ -7,8 +7,8 @@
 
 #include "accountfwd.h"
 #include "owncloudlib.h"
-#include "personaltagreconciler.h"
-#include "personaltagsyncresult.h"
+#include "tagreconciler.h"
+#include "tagsyncresult.h"
 
 #include <QHash>
 #include <QObject>
@@ -35,7 +35,7 @@ class SyncJournalDb;
  * then handles one file at a time: change the server's tags with additions and removals, write
  * the local tags, save the new tag base. See doc/personal-tags.md.
  */
-class OWNCLOUDSYNC_EXPORT PersonalTagSyncJob : public QObject
+class OWNCLOUDSYNC_EXPORT TagSyncJob : public QObject
 {
     Q_OBJECT
 
@@ -46,13 +46,13 @@ public:
      * @param localCandidates Paths whose local tags differ from their tag base.
      * @param transferredPaths Files uploaded or downloaded in this sync run.
      */
-    PersonalTagSyncJob(AccountPtr account,
-                       SyncJournalDb *journal,
-                       const QString &localPath,
-                       const QByteArray &instanceId,
-                       const QStringList &localCandidates,
-                       const QSet<QString> &transferredPaths,
-                       QObject *parent = nullptr);
+    TagSyncJob(AccountPtr account,
+               SyncJournalDb *journal,
+               const QString &localPath,
+               const QByteArray &instanceId,
+               const QStringList &localCandidates,
+               const QSet<QString> &transferredPaths,
+               QObject *parent = nullptr);
 
     void start();
 
@@ -61,7 +61,7 @@ public:
     [[nodiscard]] bool isAborted() const;
 
     /** @brief What the job did; complete once finished() was emitted. */
-    [[nodiscard]] PersonalTagSyncResult result() const;
+    [[nodiscard]] TagSyncResult result() const;
 
 Q_SIGNALS:
     void finished();
@@ -83,8 +83,8 @@ private:
     void handleLookup(const QJsonDocument &json, int statusCode, const QList<qint64> &requested);
     void scheduleNext();
     void processNext();
-    void changeRemoteTags(const PersonalTagReconciler::Plan &plan);
-    void writeLocalTagsAndBase(const PersonalTagReconciler::Plan &plan, const QStringList &remoteTagsAfter);
+    void changeRemoteTags(const TagReconciler::Plan &plan);
+    void writeLocalTagsAndBase(const TagReconciler::Plan &plan, const QStringList &remoteTagsAfter);
     void markFailed();
     void finish();
 
@@ -112,7 +112,7 @@ private:
     QStringList _currentLocalTags;
     bool _currentTransferred = false;
 
-    PersonalTagSyncResult _result;
+    TagSyncResult _result;
     QSet<QString> _failedPaths;
 
     QPointer<AbstractNetworkJob> _networkJob;

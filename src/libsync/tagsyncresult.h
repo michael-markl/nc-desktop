@@ -14,9 +14,9 @@ namespace OCC
 {
 
 /**
- * @brief What one run of PersonalTagSyncJob did for one sync folder.
+ * @brief What one run of TagSyncJob did for one sync folder.
  */
-struct PersonalTagSyncResult {
+struct TagSyncResult {
     QDateTime finishedAt;
     /// Files whose local tags were written.
     int localChanges = 0;
@@ -37,4 +37,4 @@ struct PersonalTagSyncResult {
 
 }
 
-Q_DECLARE_METATYPE(OCC::PersonalTagSyncResult)
+Q_DECLARE_METATYPE(OCC::TagSyncResult)

@@ -45,7 +45,7 @@ LocalOnlyTagsDialog::LocalOnlyTagsDialog(const QMap<QString, QStringList> &tags,
     _tree->setHeaderLabels({tr("Tag"), tr("Reason")});
     _tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     for (auto it = tags.cbegin(); it != tags.cend(); ++it) {
-        auto *tagItem = new QTreeWidgetItem(_tree, {it.key(), reasonText(PersonalTagReconciler::problemOf(it.key()))});
+        auto *tagItem = new QTreeWidgetItem(_tree, {it.key(), reasonText(TagReconciler::problemOf(it.key()))});
         for (const auto &path : it.value()) {
             auto *fileItem = new QTreeWidgetItem(tagItem, {QDir::toNativeSeparators(path)});
             fileItem->setData(0, pathRole, path);
@@ -66,9 +66,9 @@ LocalOnlyTagsDialog::LocalOnlyTagsDialog(const QMap<QString, QStringList> &tags,
     layout->addWidget(buttonBox);
 }
 
-QString LocalOnlyTagsDialog::reasonText(PersonalTagReconciler::TagProblem problem)
+QString LocalOnlyTagsDialog::reasonText(TagReconciler::TagProblem problem)
 {
-    using TagProblem = PersonalTagReconciler::TagProblem;
+    using TagProblem = TagReconciler::TagProblem;
     switch (problem) {
     case TagProblem::None:
         break;

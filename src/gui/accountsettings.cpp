@@ -6,7 +6,7 @@
 
 
 #include "accountsettings.h"
-#include "personaltagssettingspanel.h"
+#include "tagssettingspanel.h"
 #include "common/syncjournaldb.h"
 #include "common/syncjournalfilerecord.h"
 #include "qmessagebox.h"
@@ -186,7 +186,7 @@ AccountSettings::AccountSettings(AccountState *accountState, QWidget *parent)
     _ui->verticalLayout_2->removeWidget(_ui->fileProviderMaintenancePanel);
     _ui->verticalLayout_2->removeWidget(_ui->accountActionsPanel);
     _ui->connectionSettingsPanel->hide();
-    auto *personalTagsPanel = new PersonalTagsSettingsPanel(_accountState->account(), _accountState->personalTagSyncStatus(), this);
+    auto *personalTagsPanel = new TagsSettingsPanel(_accountState->account(), _accountState->tagSyncStatus(), this);
     _ui->verticalLayout_2->insertWidget(0, _ui->accountShortcutsPanel);
     _ui->verticalLayout_2->insertWidget(1, _ui->syncFoldersPanel);
     _ui->verticalLayout_2->insertWidget(2, personalTagsPanel);
