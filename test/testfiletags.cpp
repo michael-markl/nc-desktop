@@ -34,6 +34,12 @@ bool storableEverywhere(const QString &)
     return true;
 }
 
+// Stands in for a platform that cannot store a tag the server accepts.
+bool storableExceptUnstorable(const QString &tag)
+{
+    return tag != u"unstorable"_s;
+}
+
 Plan planFor(const OptionalTags &base,
              const QStringList &local,
              const QStringList &remote,
@@ -171,6 +177,14 @@ private Q_SLOTS:
         QVERIFY(!PersonalTagReconciler::isManageable(u","_s));
         // Only the ASCII comma is excluded.
         QVERIFY(PersonalTagReconciler::isManageable(u"a\uFF0Cb"_s));
+        // Spaces may only appear inside a tag.
+        QVERIFY(PersonalTagReconciler::isManageable(u"two  spaces"_s));
+        QVERIFY(!PersonalTagReconciler::isManageable(u" lead"_s));
+        QVERIFY(!PersonalTagReconciler::isManageable(u"trail "_s));
+        QVERIFY(!PersonalTagReconciler::isManageable(u"tab\t"_s));
+        QVERIFY(!PersonalTagReconciler::isManageable(u"\u00A0nbsp"_s));
+        QVERIFY(!PersonalTagReconciler::isManageable(u"ideographic\u3000"_s));
+        QVERIFY(!PersonalTagReconciler::isManageable(u" "_s));
     }
 
     void testNeedsReconcile()
@@ -192,9 +206,9 @@ private Q_SLOTS:
         QVERIFY(PersonalTagReconciler::needsReconcile(none, t, t, storableEverywhere));
 
         // A tag of the base the local side cannot store is not a local difference.
-        const auto padded = QStringList{u" padded "_s};
-        QVERIFY(!PersonalTagReconciler::needsReconcile(padded, none, padded, FileTags::isStorableAsXdgTag));
-        QVERIFY(!PersonalTagReconciler::needsReconcile(padded, none, unknown, FileTags::isStorableAsXdgTag));
+        const auto unstorable = QStringList{u"unstorable"_s};
+        QVERIFY(!PersonalTagReconciler::needsReconcile(unstorable, none, unstorable, storableExceptUnstorable));
+        QVERIFY(!PersonalTagReconciler::needsReconcile(unstorable, none, unknown, storableExceptUnstorable));
 
         // Tags the server cannot hold are ignored.
         QVERIFY(!PersonalTagReconciler::needsReconcile(none, QStringList{u"a\nb"_s}, none, storableEverywhere));
@@ -293,22 +307,21 @@ private Q_SLOTS:
 
     void testTagsNotStorableLocally()
     {
-        // Linux trims the entries of user.xdg.tags.
-        const auto padded = u" padded "_s;
+        const auto unstorable = u"unstorable"_s;
 
         // Never written locally and never treated as a local removal.
-        auto plan = planFor(QStringList{padded}, {}, {padded}, FileTags::isStorableAsXdgTag);
-        QCOMPARE(plan.result, QStringList{padded});
+        auto plan = planFor(QStringList{unstorable}, {}, {unstorable}, storableExceptUnstorable);
+        QCOMPARE(plan.result, QStringList{unstorable});
         QVERIFY(!plan.newLocalTags);
         QVERIFY(!plan.changesRemote());
 
-        plan = planFor({}, {u"a"_s}, {padded}, FileTags::isStorableAsXdgTag);
+        plan = planFor({}, {u"a"_s}, {unstorable}, storableExceptUnstorable);
         QVERIFY(!plan.newLocalTags);
         QCOMPARE(plan.remoteAdd, QStringList{u"a"_s});
         QVERIFY(plan.remoteRemove.isEmpty());
 
         // Removed remotely: it simply disappears from the result.
-        plan = planFor(QStringList{padded}, {}, {}, FileTags::isStorableAsXdgTag);
+        plan = planFor(QStringList{unstorable}, {}, {}, storableExceptUnstorable);
         QCOMPARE(plan.result, QStringList{});
         QVERIFY(!plan.newLocalTags);
         QVERIFY(!plan.changesRemote());
@@ -355,18 +368,18 @@ private Q_SLOTS:
         QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{}, {a}, {a, b}, storableEverywhere), QStringList{a});
 
         // A remote tag the local side cannot store counts as present on both sides.
-        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{}, {a}, {a, u" padded "_s}, FileTags::isStorableAsXdgTag),
-                 FileTags::normalized({a, u" padded "_s}));
+        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{}, {a}, {a, u"unstorable"_s}, storableExceptUnstorable),
+                 FileTags::normalized({a, u"unstorable"_s}));
 
         // Once removed remotely, such a tag leaves the base, so it is not reported as removed again.
-        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{a, u" padded "_s}, {a}, {a}, FileTags::isStorableAsXdgTag), QStringList{a});
+        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{a, u"unstorable"_s}, {a}, {a}, storableExceptUnstorable), QStringList{a});
     }
 
     // Checks the safety invariants for every combination of three tags, one of which the local side
     // cannot store, in local, remote and base, with and without a content transfer.
     void testInvariantsExhaustively()
     {
-        const auto unstorable = u" padded "_s;
+        const auto unstorable = u"unstorable"_s;
         const auto universe = QStringList{u"a"_s, u"b"_s, unstorable};
         auto subsets = QList<QStringList>{};
         for (auto mask = 0; mask < (1 << universe.size()); ++mask) {
@@ -382,7 +395,7 @@ private Q_SLOTS:
         for (const auto &subset : subsets) {
             bases.append(subset);
         }
-        const auto isStorable = FileTags::isStorableAsXdgTag;
+        const auto isStorable = storableExceptUnstorable;
 
         for (const auto transferred : {false, true}) {
             for (const auto &base : bases) {

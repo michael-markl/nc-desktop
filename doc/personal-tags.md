@@ -29,7 +29,7 @@ Non-goals:
 
 ### Server side
 
-The personal tags app keeps a set of tags per user and file, stored case-sensitively in Unicode NFC. A tag is at most 255 bytes of UTF-8 and contains no line break, NUL character or comma; commas are excluded because `user.xdg.tags` is a comma-separated list. The app announces itself with the capability
+The personal tags app keeps a set of tags per user and file, stored case-sensitively in Unicode NFC. A tag is at most 255 bytes of UTF-8, contains no line break, NUL character or comma, and does not start or end with whitespace: `user.xdg.tags` is a comma-separated list whose entries are trimmed, and MySQL ignores trailing spaces when comparing. The app announces itself with the capability
 
 ```json
 "personal_tags": {"api-version": 1, "notify-push": true, "push-message": "personal_tags_changed"}
@@ -64,7 +64,7 @@ A tag is *storable locally* when the platform can represent it without changing 
 - it is not empty and contains no line break;
 - on Linux, it has no leading or trailing whitespace, which `user.xdg.tags` trims.
 
-A tag is *manageable* when the server accepts it (see above). A local tag that is not manageable, such as a Finder tag with a comma, stays on the local file and is never sent; a remote tag that is not storable locally is never written to the local file, and its absence there is never treated as a local removal.
+A tag is *manageable* when the server accepts it (see above). A local tag that is not manageable, such as a Finder tag with a comma or a trailing space, stays on the local file and is never sent; a remote tag that is not storable locally is never written to the local file, and its absence there is never treated as a local removal.
 
 ## Data model
 
@@ -187,7 +187,7 @@ The tests check each of these:
 ## Tests
 
 - `test/testfiletags.cpp` covers the reconcile rules (every row of the table, unknown base, tags that are not manageable or not storable locally, the lost-tags guard, base updates after partial failure, and an exhaustive check of the invariants for every combination of three tags), the Linux and macOS attribute encodings including color preservation, and real `user.xdg.tags` reads and writes on Linux.
-- `test/testsyncpersonaltags.cpp` runs whole sync runs against `FakePersonalTagsServer`, an in-memory version of the app's API: local and remote additions and removals without ETag changes, concurrent changes, feed paging, a purged feed, failed feed, lookup and `PATCH` requests, inaccessible files, a sync folder below the server root, directories, downloads that keep local tags, the change probe, and the switched-off case.
+- `test/testsyncpersonaltags.cpp` runs whole sync runs against `FakePersonalTagsServer`, an in-memory version of the app's API: local and remote additions and removals without ETag changes, concurrent changes, feed paging, a purged feed, failed feed, lookup and `PATCH` requests, inaccessible files, a sync folder below the server root, directories, downloads that keep local tags, local tags with outer whitespace that stay local (where they can be stored), the change probe, and the switched-off case.
 - `test/testcapabilities.cpp` and `test/testpushnotifications.cpp` cover the capability and the push message.
 - `test/testpersonaltagsyncstatus.cpp` covers the status states and texts; `test/testaccountsettings.cpp` the panel's visibility, checkbox and status; `test/testaccountmanager.cpp` saving and restoring the per-account setting.
 

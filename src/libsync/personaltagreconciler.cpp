@@ -57,7 +57,7 @@ bool PersonalTagReconciler::isManageable(const QString &tag)
 {
     const auto normalizedTag = tag.normalized(QString::NormalizationForm_C);
     return !normalizedTag.isEmpty() && normalizedTag.toUtf8().size() <= maxTagBytes && !normalizedTag.contains(u'\n') && !normalizedTag.contains(u'\r')
-        && !normalizedTag.contains(QChar::Null) && !normalizedTag.contains(u',');
+        && !normalizedTag.contains(QChar::Null) && !normalizedTag.contains(u',') && normalizedTag == normalizedTag.trimmed();
 }
 
 bool PersonalTagReconciler::needsReconcile(const std::optional<QStringList> &base,

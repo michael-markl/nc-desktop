@@ -393,34 +393,32 @@ private Q_SLOTS:
         QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"one"_s});
     }
 
-    void testUnstorableRemoteTagsArePreserved()
+    void testLocalTagsWithOuterWhitespaceStayLocal()
     {
-        const auto unstorable = u" padded "_s;
-        if (FileTags::isStorableLocally(unstorable)) {
-            QSKIP("Every tag of this test can be stored locally on this platform");
+        const auto padded = u" padded "_s;
+        if (!FileTags::isStorableLocally(padded)) {
+            QSKIP("Tags with outer whitespace cannot be stored locally on this platform");
         }
         FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
         FakePersonalTagsServer server;
         setUp(fakeFolder, server);
         const auto id = fileId(fakeFolder, u"A/a1"_s);
 
-        server.setTags(id, {unstorable, u"plain"_s});
-        QVERIFY(fakeFolder.syncOnce());
-        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), QStringList{u"plain"_s});
-
-        setLocalTags(fakeFolder, u"A/a1"_s, {u"plain"_s, u"added"_s});
+        setLocalTags(fakeFolder, u"A/a1"_s, {padded, u"plain"_s});
         QVERIFY(fakeFolder.syncOnce());
 
-        QCOMPARE(server.tags(id), FileTags::normalized({unstorable, u"added"_s, u"plain"_s}));
-        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), (QStringList{u"added"_s, u"plain"_s}));
+        QCOMPARE(server.tags(id), QStringList{u"plain"_s});
+        QCOMPARE(localTags(fakeFolder, u"A/a1"_s), FileTags::normalized({padded, u"plain"_s}));
         for (const auto &body : std::as_const(server.patchBodies)) {
-            QVERIFY(!body.value("remove"_L1).toArray().contains(unstorable));
+            QVERIFY(!body.value("add"_L1).toArray().contains(padded));
         }
 
-        // Removed on the server, it simply leaves the base.
-        server.setTags(id, {u"added"_s, u"plain"_s});
+        // Removing it locally changes nothing on the server.
+        setLocalTags(fakeFolder, u"A/a1"_s, {u"plain"_s});
+        const auto patches = server.patchBodies.size();
         QVERIFY(fakeFolder.syncOnce());
-        QCOMPARE(tagBase(fakeFolder, u"A/a1"_s), OptionalTags{(QStringList{u"added"_s, u"plain"_s})});
+        QCOMPARE(server.tags(id), QStringList{u"plain"_s});
+        QCOMPARE(server.patchBodies.size(), patches);
     }
 
     void testDownloadKeepsLocalTags()
