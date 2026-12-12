@@ -11,6 +11,7 @@
 #include "account.h"
 #include "capabilities.h"
 #include "personaltags.h"
+#include "systemtagssync.h"
 
 #if defined(Q_OS_WIN)
 #include "folderwatcher_win.h"
@@ -82,7 +83,7 @@ bool FolderWatcher::watchesTagChanges() const
         return false;
     }
     const auto account = _folder->accountState()->account();
-    return account->syncPersonalTags() && PersonalTags::isAvailable(account);
+    return (account->syncPersonalTags() && PersonalTags::isAvailable(account)) || (account->syncSharedTags() && SystemTagsSync::isAvailable(account));
 }
 
 bool FolderWatcher::canSetPermissions() const

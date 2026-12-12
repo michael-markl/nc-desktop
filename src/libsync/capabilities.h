@@ -77,6 +77,15 @@ public:
     /// The notify_push message the personal tags app sends when tags change.
     [[nodiscard]] QString personalTagsPushMessage() const;
 
+    /// The API version of the system tags sync app, or 0 if the server does not have the app.
+    [[nodiscard]] int systemTagsSyncApiVersion() const;
+
+    /// Whether the system tags sync app has recorded the existing tags, so its ETags can be relied on.
+    [[nodiscard]] bool systemTagsSyncReady() const;
+
+    /// Whether the system tags sync app serves the hidden tag ETag to this user (admins).
+    [[nodiscard]] bool systemTagsSyncHiddenTags() const;
+
     /// disable parallel upload in chunking
     [[nodiscard]] bool chunkingParallelUploadDisabled() const;
 

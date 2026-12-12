@@ -3,9 +3,9 @@
   - SPDX-License-Identifier: GPL-2.0-or-later
 -->
 
-# Personal tag synchronization
+# Tag synchronization
 
-This document describes how the classic sync engine keeps the local tags of synced files (Dolphin on Linux, Finder on macOS) in step with the user's *personal tags* on the server. Personal tags are stored by the [personal tags server app](https://github.com/michael-markl/personal-tags-for-nextcloud), which also shows them in the Files web interface. The document covers the server API the client uses, where the code runs in a sync run, the reconcile rules, and the rules that keep tag synchronization from removing data the user did not ask to remove.
+This document describes how the classic sync engine keeps the local tags of synced files (Dolphin on Linux, Finder on macOS) in step with the user's *personal tags* on the server, and with the server's *system tags* (see [System tags](#system-tags)). Personal tags are stored by the [personal tags server app](https://github.com/michael-markl/personal-tags-for-nextcloud), which also shows them in the Files web interface. The document covers the server API the client uses, where the code runs in a sync run, the reconcile rules, and the rules that keep tag synchronization from removing data the user did not ask to remove.
 
 Synchronizing tag colors is out of scope. Colors that macOS keeps next to a tag are preserved, but never sent to the server or read from it.
 
@@ -23,7 +23,7 @@ Non-goals:
 
 - Windows. The client has no local tag storage there, so tag synchronization does nothing on Windows.
 - The macOS File Provider engine. It does not use the classic sync engine.
-- Nextcloud's collaborative (system) tags and the legacy private tags of the `oc:tags` WebDAV property. The client neither reads nor changes them.
+- The legacy private tags of the `oc:tags` WebDAV property. The client neither reads nor changes them.
 
 ## Where tags live
 
@@ -88,9 +88,9 @@ Tag synchronization runs when all of these hold:
 These reach the engine as `SyncOptions::_syncPersonalTags`. When it is off, no extended attributes are read or written and no request to the app is sent.
 
 1. **Local discovery** reads the local tags of every regular file and directory it lists, in `DiscoverySingleLocalDirectoryJob`. A read error yields "unknown", which is different from "no tags".
-2. **`ProcessDirectoryJob::queuePersonalTagSync`** records the path as a local candidate if the local tags differ from the base. Encrypted items, virtual files and symbolic links are skipped. Nothing is changed yet.
+2. **`ProcessDirectoryJob::queueTagSync`** records the path as a candidate if, in an enabled namespace, the local tags or the listed system tags differ from the base (`TagSyncPlanner::needsReconcile`). Encrypted items, virtual files and symbolic links are skipped. Nothing is changed yet.
 3. **Propagation** runs as usual. Before a download replaces a local file, the tag attribute of the old file is copied raw onto the downloaded file, so local tags and macOS colors survive the download.
-4. **`PersonalTagSyncJob`** runs after propagation, before the final database commit of the sync run, on every sync run while the feature is on (the feed may have news even if discovery found nothing). The sync run finishes when the job is done. Aborting the sync run aborts the job.
+4. **`TagSyncJob`** runs after propagation, before the final database commit of the sync run, on every sync run while the feature is on (the feed may have news even if discovery found nothing). The sync run finishes when the job is done. Aborting the sync run aborts the job.
 
 The job is owned by the sync engine and runs on its thread. It never outlives the sync run, so it never uses a deleted database or account.
 
@@ -117,9 +117,9 @@ Sending additions and removals instead of the whole list means that a change by 
 
 ### Settings and status
 
-Each account's settings page has a "Personal tags" panel (`PersonalTagsSettingsPanel`), shown only while the account can synchronize personal tags on this computer. Its checkbox turns synchronization on or off for that account only. Turning it on schedules a sync with a full local discovery, because local tags are not read while it is off.
+Each account's settings page has a "Tags" panel (`TagsSettingsPanel`), shown only while the account can synchronize some kind of tags on this computer. Its checkboxes turn personal tags, shared tags and, for admins, hidden tags on or off for that account only; each is shown only if the server supports that kind. Turning it on schedules a sync with a full local discovery, because local tags are not read while it is off.
 
-Below the checkbox, the panel shows the account's `PersonalTagSyncStatus`. Every run of `PersonalTagSyncJob` reports a `PersonalTagSyncResult` (files changed locally and on the server, files that failed, and whether a feed or lookup request failed), which the sync engine emits as `personalTagSyncFinished`. The status keeps the latest result of each of the account's sync folders and shows the time of the newest run, the number of files changed in the latest runs, and a warning while any folder's latest run had problems. Changing the setting clears the results.
+Below the checkbox, the panel shows the account's `TagSyncStatus`. Every run of `TagSyncJob` reports a `TagSyncResult` (files changed locally and on the server, files that failed, and whether a feed or lookup request failed), which the sync engine emits as `tagSyncFinished`. The status keeps the latest result of each of the account's sync folders and shows the time of the newest run, the number of files changed in the latest runs, and a warning while any folder's latest run had problems. Changing the setting clears the results.
 
 ### Noticing local changes
 
@@ -127,7 +127,7 @@ On Linux the inotify watch already includes `IN_ATTRIB`, which is reported for e
 
 ## Reconcile rules
 
-`PersonalTagReconciler` holds the rules as pure functions. They take the base `B` (possibly unknown), the local tags `L` and the remote tags `R`.
+`TagReconciler` holds the rules as pure functions. They take the base `B` (possibly unknown), the local tags `L` and the remote tags `R`.
 
 ### Preparation
 
@@ -176,6 +176,25 @@ The tests check each of these:
 9. After a run in which every write succeeded, the next run plans no change.
 10. With the feature off, no request to the app is sent and no extended attribute is written.
 
+## System tags
+
+The server's system tags (the collaborative tags of the Files app) are synchronized when the server has the system tags sync app, which adds a system tag ETag per file and folder (see [systemtags-sync.md](https://github.com/michael-markl/personal-tags-for-nextcloud/blob/main/doc/systemtags-sync.md)). Local tags carry their kind in a prefix:
+
+| Local tag | Server side |
+| --- | --- |
+| `Work` | personal tag `Work` |
+| `shared/Work` | visible system tag `Work` |
+| `hidden/Work` | hidden system tag `Work`; admins only, opt-in |
+
+`TagSyncPlanner` splits a file's local tags by prefix, reconciles each namespace with `TagReconciler`, and carries the other namespaces' tags through unchanged. The tag base keeps one list in local form; each namespace updates only its part. Prefixes are recognized ignoring case and written in lower case, and system tag names compare ignoring case, with the server's spelling written locally.
+
+- **Settings:** `Account::syncSharedTags()` (default on) and `Account::syncHiddenTags()` (default off, needs shared tags and the app's `hidden-tags` capability) reach the engine as `SyncOptions::_syncSharedTags` and `_syncHiddenTags`. `nextcloudcmd` has `--shared-tags` and `--hidden-tags`.
+- **Change detection:** listings request `nc:system-tags` and the app's ETags. The journal keeps a folder's system tag ETags (`systemTagsEtag`, `hiddenSystemTagsEtag` in `metadata`), written by `TagSyncJob` only after the folder's files were reconciled without errors; a folder whose stored values differ from the server's is listed again even if its normal ETag did not change. The periodic ETag check also compares the sync folder's values (`Folder::probeSystemTagChanges()`).
+- **Server tags of files in unlisted folders** with local changes are read with one PROPFIND each.
+- **Writing:** `PUT` and `DELETE` on `systemtags-relations/files/<fileid>/<tagid>`; a local `shared/` tag that does not exist on the server is created and assigned with `POST systemtags-relations/files/<fileid>`. Hidden tags are never created.
+- **Permissions:** tags the user may not assign (`can-assign` false) are read-only: a local removal is undone. Local tags the server refuses (no permission, hidden tags that do not exist) stay local and are counted in the status as tags that could not be shared.
+- **Limits:** system tag names longer than 64 bytes are never sent. Server tags that Linux cannot store (commas, leading or trailing spaces) are never written locally and never removed for being missing locally.
+
 ## Limitations
 
 - Virtual files are skipped until they are hydrated.
@@ -189,12 +208,14 @@ The tests check each of these:
 - `test/testfiletags.cpp` covers the reconcile rules (every row of the table, unknown base, tags that are not manageable or not storable locally, the lost-tags guard, base updates after partial failure, and an exhaustive check of the invariants for every combination of three tags), the Linux and macOS attribute encodings including color preservation, and real `user.xdg.tags` reads and writes on Linux.
 - `test/testsyncpersonaltags.cpp` runs whole sync runs against `FakePersonalTagsServer`, an in-memory version of the app's API: local and remote additions and removals without ETag changes, concurrent changes, feed paging, a purged feed, failed feed, lookup and `PATCH` requests, inaccessible files, a sync folder below the server root, directories, downloads that keep local tags, local tags with outer whitespace that stay local (where they can be stored), the change probe, and the switched-off case.
 - `test/testcapabilities.cpp` and `test/testpushnotifications.cpp` cover the capability and the push message.
-- `test/testpersonaltagsyncstatus.cpp` covers the status states and texts; `test/testaccountsettings.cpp` the panel's visibility, checkbox and status; `test/testaccountmanager.cpp` saving and restoring the per-account setting.
+- `test/testtagsyncplanner.cpp` covers the namespaces: prefixes, case handling, read-only tags, hidden tags, separate bases, and a plan that reaches a fixed point; `test/testxmlparse.cpp` the parsing of `nc:system-tags` and the ETag properties.
+- `test/testsyncsystemtags.cpp` runs whole sync runs against `FakeSystemTagsServer`: server tags appearing locally, a tag change without content change listing only the changed folder, local additions, removals and new tags, case handling, renames, read-only tags, forbidden creation, hidden tags for admins, retries after failed requests, and personal and system tags side by side.
+- `test/testtagsyncstatus.cpp` covers the status states and texts; `test/testaccountsettings.cpp` the panel's visibility, checkbox and status; `test/testaccountmanager.cpp` saving and restoring the per-account setting.
 
 ## Validating on a live server
 
 1. Install and enable the personal tags app on the server. Optionally install notify_push.
-2. Start the client with `--logdebug` and check that the log shows `nextcloud.sync.personaltags` messages after a sync run.
+2. Start the client with `--logdebug` and check that the log shows `nextcloud.sync.tags` messages after a sync run.
 3. On Linux, tag a synced file in Dolphin (or run `setfattr -n user.xdg.tags -v "red,project" file`). On macOS, tag it in Finder and give one tag a color.
 4. After the next sync run, check the tags in the Files web interface, or with `curl -u user -H "OCS-APIRequest: true" "https://server/ocs/v2.php/apps/personal_tags/api/v1/changes?since=0&limit=10&format=json"`.
 5. Add a tag to the file in the Files web interface. With notify_push, a sync starts right away; without it, at the next ETag check. Check that the tag appears locally and that a colored tag kept its color on macOS.

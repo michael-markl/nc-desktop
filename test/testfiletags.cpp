@@ -4,7 +4,7 @@
  */
 
 #include "filetags.h"
-#include "personaltagreconciler.h"
+#include "tagreconciler.h"
 
 #include <QFile>
 #include <QSet>
@@ -25,8 +25,8 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
-using Plan = PersonalTagReconciler::Plan;
-using Input = PersonalTagReconciler::Input;
+using Plan = TagReconciler::Plan;
+using Input = TagReconciler::Input;
 using OptionalTags = std::optional<QStringList>;
 
 bool storableEverywhere(const QString &)
@@ -43,10 +43,10 @@ bool storableExceptUnstorable(const QString &tag)
 Plan planFor(const OptionalTags &base,
              const QStringList &local,
              const QStringList &remote,
-             const PersonalTagReconciler::StorablePredicate &isStorable = storableEverywhere,
+             const TagReconciler::StorablePredicate &isStorable = storableEverywhere,
              bool contentTransferred = false)
 {
-    return PersonalTagReconciler::plan(Input{base, local, remote, contentTransferred}, isStorable);
+    return TagReconciler::plan(Input{base, local, remote, contentTransferred}, isStorable);
 }
 
 // Tags the local file has after applying @p plan to @p local.
@@ -164,27 +164,27 @@ private Q_SLOTS:
 
     void testIsManageable()
     {
-        QVERIFY(PersonalTagReconciler::isManageable(u"tag"_s));
-        QVERIFY(PersonalTagReconciler::isManageable(QString(255, u'a')));
-        QVERIFY(!PersonalTagReconciler::isManageable(QString(256, u'a')));
+        QVERIFY(TagReconciler::isManageable(u"tag"_s));
+        QVERIFY(TagReconciler::isManageable(QString(255, u'a')));
+        QVERIFY(!TagReconciler::isManageable(QString(256, u'a')));
         // 128 two-byte characters exceed 255 bytes of UTF-8.
-        QVERIFY(!PersonalTagReconciler::isManageable(QString(128, QChar(0xE4))));
-        QVERIFY(!PersonalTagReconciler::isManageable(QString{}));
-        QVERIFY(!PersonalTagReconciler::isManageable(u"a\nb"_s));
-        QVERIFY(!PersonalTagReconciler::isManageable(u"a\rb"_s));
-        QVERIFY(!PersonalTagReconciler::isManageable(u"a"_s + QChar::Null));
-        QVERIFY(!PersonalTagReconciler::isManageable(u"a,b"_s));
-        QVERIFY(!PersonalTagReconciler::isManageable(u","_s));
+        QVERIFY(!TagReconciler::isManageable(QString(128, QChar(0xE4))));
+        QVERIFY(!TagReconciler::isManageable(QString{}));
+        QVERIFY(!TagReconciler::isManageable(u"a\nb"_s));
+        QVERIFY(!TagReconciler::isManageable(u"a\rb"_s));
+        QVERIFY(!TagReconciler::isManageable(u"a"_s + QChar::Null));
+        QVERIFY(!TagReconciler::isManageable(u"a,b"_s));
+        QVERIFY(!TagReconciler::isManageable(u","_s));
         // Only the ASCII comma is excluded.
-        QVERIFY(PersonalTagReconciler::isManageable(u"a\uFF0Cb"_s));
+        QVERIFY(TagReconciler::isManageable(u"a\uFF0Cb"_s));
         // Spaces may only appear inside a tag.
-        QVERIFY(PersonalTagReconciler::isManageable(u"two  spaces"_s));
-        QVERIFY(!PersonalTagReconciler::isManageable(u" lead"_s));
-        QVERIFY(!PersonalTagReconciler::isManageable(u"trail "_s));
-        QVERIFY(!PersonalTagReconciler::isManageable(u"tab\t"_s));
-        QVERIFY(!PersonalTagReconciler::isManageable(u"\u00A0nbsp"_s));
-        QVERIFY(!PersonalTagReconciler::isManageable(u"ideographic\u3000"_s));
-        QVERIFY(!PersonalTagReconciler::isManageable(u" "_s));
+        QVERIFY(TagReconciler::isManageable(u"two  spaces"_s));
+        QVERIFY(!TagReconciler::isManageable(u" lead"_s));
+        QVERIFY(!TagReconciler::isManageable(u"trail "_s));
+        QVERIFY(!TagReconciler::isManageable(u"tab\t"_s));
+        QVERIFY(!TagReconciler::isManageable(u"\u00A0nbsp"_s));
+        QVERIFY(!TagReconciler::isManageable(u"ideographic\u3000"_s));
+        QVERIFY(!TagReconciler::isManageable(u" "_s));
     }
 
     void testNeedsReconcile()
@@ -193,26 +193,26 @@ private Q_SLOTS:
         const auto none = QStringList{};
         const auto unknown = OptionalTags{};
 
-        QVERIFY(!PersonalTagReconciler::needsReconcile(unknown, unknown, unknown, storableEverywhere));
-        QVERIFY(!PersonalTagReconciler::needsReconcile(unknown, none, none, storableEverywhere));
-        QVERIFY(PersonalTagReconciler::needsReconcile(unknown, t, unknown, storableEverywhere));
-        QVERIFY(PersonalTagReconciler::needsReconcile(unknown, unknown, t, storableEverywhere));
+        QVERIFY(!TagReconciler::needsReconcile(unknown, unknown, unknown, storableEverywhere));
+        QVERIFY(!TagReconciler::needsReconcile(unknown, none, none, storableEverywhere));
+        QVERIFY(TagReconciler::needsReconcile(unknown, t, unknown, storableEverywhere));
+        QVERIFY(TagReconciler::needsReconcile(unknown, unknown, t, storableEverywhere));
 
-        QVERIFY(!PersonalTagReconciler::needsReconcile(t, t, t, storableEverywhere));
-        QVERIFY(!PersonalTagReconciler::needsReconcile(t, t, unknown, storableEverywhere));
-        QVERIFY(!PersonalTagReconciler::needsReconcile(none, none, none, storableEverywhere));
-        QVERIFY(PersonalTagReconciler::needsReconcile(t, none, unknown, storableEverywhere));
-        QVERIFY(PersonalTagReconciler::needsReconcile(t, unknown, none, storableEverywhere));
-        QVERIFY(PersonalTagReconciler::needsReconcile(none, t, t, storableEverywhere));
+        QVERIFY(!TagReconciler::needsReconcile(t, t, t, storableEverywhere));
+        QVERIFY(!TagReconciler::needsReconcile(t, t, unknown, storableEverywhere));
+        QVERIFY(!TagReconciler::needsReconcile(none, none, none, storableEverywhere));
+        QVERIFY(TagReconciler::needsReconcile(t, none, unknown, storableEverywhere));
+        QVERIFY(TagReconciler::needsReconcile(t, unknown, none, storableEverywhere));
+        QVERIFY(TagReconciler::needsReconcile(none, t, t, storableEverywhere));
 
         // A tag of the base the local side cannot store is not a local difference.
         const auto unstorable = QStringList{u"unstorable"_s};
-        QVERIFY(!PersonalTagReconciler::needsReconcile(unstorable, none, unstorable, storableExceptUnstorable));
-        QVERIFY(!PersonalTagReconciler::needsReconcile(unstorable, none, unknown, storableExceptUnstorable));
+        QVERIFY(!TagReconciler::needsReconcile(unstorable, none, unstorable, storableExceptUnstorable));
+        QVERIFY(!TagReconciler::needsReconcile(unstorable, none, unknown, storableExceptUnstorable));
 
         // Tags the server cannot hold are ignored.
-        QVERIFY(!PersonalTagReconciler::needsReconcile(none, QStringList{u"a\nb"_s}, none, storableEverywhere));
-        QVERIFY(!PersonalTagReconciler::needsReconcile(none, QStringList{u"red,blue"_s}, none, storableEverywhere));
+        QVERIFY(!TagReconciler::needsReconcile(none, QStringList{u"a\nb"_s}, none, storableEverywhere));
+        QVERIFY(!TagReconciler::needsReconcile(none, QStringList{u"red,blue"_s}, none, storableEverywhere));
     }
 
     void testPlanTable_data()
@@ -360,19 +360,19 @@ private Q_SLOTS:
         const auto a = u"a"_s;
         const auto b = u"b"_s;
 
-        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{}, {a, b}, {a, b}, storableEverywhere), (QStringList{a, b}));
-        QCOMPARE(PersonalTagReconciler::updatedBase(std::nullopt, {a, b}, {a}, storableEverywhere), QStringList{a});
+        QCOMPARE(TagReconciler::updatedBase(QStringList{}, {a, b}, {a, b}, storableEverywhere), (QStringList{a, b}));
+        QCOMPARE(TagReconciler::updatedBase(std::nullopt, {a, b}, {a}, storableEverywhere), QStringList{a});
 
         // A side that still differs keeps the old entry.
-        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{b}, {a}, {a, b}, storableEverywhere), (QStringList{a, b}));
-        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{}, {a}, {a, b}, storableEverywhere), QStringList{a});
+        QCOMPARE(TagReconciler::updatedBase(QStringList{b}, {a}, {a, b}, storableEverywhere), (QStringList{a, b}));
+        QCOMPARE(TagReconciler::updatedBase(QStringList{}, {a}, {a, b}, storableEverywhere), QStringList{a});
 
         // A remote tag the local side cannot store counts as present on both sides.
-        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{}, {a}, {a, u"unstorable"_s}, storableExceptUnstorable),
+        QCOMPARE(TagReconciler::updatedBase(QStringList{}, {a}, {a, u"unstorable"_s}, storableExceptUnstorable),
                  FileTags::normalized({a, u"unstorable"_s}));
 
         // Once removed remotely, such a tag leaves the base, so it is not reported as removed again.
-        QCOMPARE(PersonalTagReconciler::updatedBase(QStringList{a, u"unstorable"_s}, {a}, {a}, storableExceptUnstorable), QStringList{a});
+        QCOMPARE(TagReconciler::updatedBase(QStringList{a, u"unstorable"_s}, {a}, {a}, storableExceptUnstorable), QStringList{a});
     }
 
     // Checks the safety invariants for every combination of three tags, one of which the local side
@@ -422,8 +422,8 @@ private Q_SLOTS:
                         }
 
                         // Applying the plan reaches a fixed point: the next run changes nothing.
-                        const auto newBase = PersonalTagReconciler::updatedBase(plan.baseUsed ? base : std::nullopt, newLocal, newRemote, isStorable);
-                        QVERIFY(!PersonalTagReconciler::needsReconcile(newBase, newLocal, newRemote, isStorable));
+                        const auto newBase = TagReconciler::updatedBase(plan.baseUsed ? base : std::nullopt, newLocal, newRemote, isStorable);
+                        QVERIFY(!TagReconciler::needsReconcile(newBase, newLocal, newRemote, isStorable));
                         const auto next = planFor(newBase, newLocal, newRemote, isStorable);
                         QVERIFY(!next.newLocalTags);
                         QVERIFY(!next.changesRemote());

@@ -10,7 +10,7 @@
 #include "common/syncjournaldb.h"
 #include "filesystem.h"
 #include "filetags.h"
-#include "personaltagreconciler.h"
+#include "tagreconciler.h"
 #include "syncfileitem.h"
 #include "progressdispatcher.h"
 #include <QDebug>
@@ -628,7 +628,7 @@ void ProcessDirectoryJob::processFile(PathTuple path,
         return; // Ignore this.
     }
 
-    queuePersonalTagSync(path, localEntry, serverEntry, dbEntry);
+    queueTagSync(path, localEntry, serverEntry, dbEntry);
 
     const auto item = SyncFileItem::fromSyncJournalFileRecord(dbEntry);
     item->_file = path._target;
@@ -718,12 +718,10 @@ static bool computeLocalChecksum(const QByteArray &header, const QString &path, 
     return false;
 }
 
-void ProcessDirectoryJob::queuePersonalTagSync(const PathTuple &path,
-                                               const LocalInfo &localEntry,
-                                               const RemoteInfo &serverEntry,
-                                               const SyncJournalFileRecord &dbEntry)
+void ProcessDirectoryJob::queueTagSync(const PathTuple &path, const LocalInfo &localEntry, const RemoteInfo &serverEntry, const SyncJournalFileRecord &dbEntry)
 {
-    if (!_discoveryData->_syncOptions._syncPersonalTags || !localEntry.isValid()) {
+    const auto options = _discoveryData->_syncOptions.tagSyncOptions();
+    if (!options.personal && !options.shared) {
         return;
     }
 
@@ -733,14 +731,31 @@ void ProcessDirectoryJob::queuePersonalTagSync(const PathTuple &path,
         return;
     }
 
-    // Server-side changes arrive through the app's change feed; discovery only sees local changes.
+    // Personal tag changes on the server arrive through the app's change feed; system tags come with the listing.
+    const auto localTags = localEntry.isValid() ? localEntry.tags : std::nullopt;
+    const auto systemTags = serverEntry.isValid() && options.shared ? serverEntry.systemTags : std::nullopt;
+    if (!localTags && !systemTags) {
+        return;
+    }
     const auto base = dbEntry.isValid() ? dbEntry._tagBase : std::nullopt;
-    if (!PersonalTagReconciler::needsReconcile(base, localEntry.tags, std::nullopt, FileTags::isStorableLocally)) {
+    if (!TagSyncPlanner::needsReconcile(base, localTags, systemTags, options)) {
         return;
     }
 
-    qCDebug(lcDisco) << "Local personal tags changed:" << path._target;
-    _discoveryData->_personalTagCandidates.append(path._target);
+    qCDebug(lcDisco) << "Tags changed:" << path._target;
+    _discoveryData->_tagCandidates.insert(path._target, systemTags);
+}
+
+bool ProcessDirectoryJob::systemTagsChanged(const RemoteInfo &serverEntry, const SyncJournalFileRecord &dbEntry) const
+{
+    const auto &options = _discoveryData->_syncOptions;
+    if (!options._syncSharedTags || !serverEntry.systemTagsEtag) {
+        return false;
+    }
+    if (dbEntry._systemTagsEtag != serverEntry.systemTagsEtag) {
+        return true;
+    }
+    return options.tagSyncOptions().hidden && serverEntry.hiddenSystemTagsEtag && dbEntry._hiddenSystemTagsEtag != serverEntry.hiddenSystemTagsEtag;
 }
 
 void ProcessDirectoryJob::postProcessServerNew(const SyncFileItemPtr &item,
@@ -1012,6 +1027,10 @@ void ProcessDirectoryJob::processFileAnalyzeRemoteInfo(const SyncFileItemPtr &it
                         return NormalQuery;
                     }
                 }
+                if (dbEntry.isDirectory() && systemTagsChanged(serverEntry, dbEntry)) {
+                    qCDebug(lcDisco) << "System tags changed below" << dbEntry.path();
+                    return NormalQuery;
+                }
                 return ParentNotChanged;
             }();
 
@@ -1211,7 +1230,8 @@ void ProcessDirectoryJob::processFileAnalyzeRemoteInfo(const SyncFileItemPtr &it
                 _discoveryData->findAndCancelDeletedJob(originalPath);
 
                 postProcessRename(path);
-                if (item->isDirectory() && serverEntry.isValid() && dbEntry.isValid() && serverEntry.etag == dbEntry._etag && serverEntry.remotePerm == dbEntry._remotePerm) {
+                if (item->isDirectory() && serverEntry.isValid() && dbEntry.isValid() && serverEntry.etag == dbEntry._etag
+                    && serverEntry.remotePerm == dbEntry._remotePerm && !systemTagsChanged(serverEntry, dbEntry)) {
                     _queryServer = ParentNotChanged;
                 }
                 processFileFinalize(item, path, item->isDirectory(), item->_instruction == CSYNC_INSTRUCTION_RENAME ? NormalQuery : ParentDontExist, _queryServer);
@@ -1420,7 +1440,8 @@ void ProcessDirectoryJob::processFileAnalyzeLocalInfo(
         item->isPermissionsInvalid = localEntry.isPermissionsInvalid;
 
         auto recurseQueryLocal = _queryLocal == ParentNotChanged ? ParentNotChanged : localEntry.isDirectory || item->_instruction == CSYNC_INSTRUCTION_RENAME ? NormalQuery : ParentDontExist;
-        if (item->isDirectory() && serverEntry.isValid() && dbEntry.isValid() && serverEntry.etag == dbEntry._etag && serverEntry.remotePerm == dbEntry._remotePerm) {
+        if (item->isDirectory() && serverEntry.isValid() && dbEntry.isValid() && serverEntry.etag == dbEntry._etag
+            && serverEntry.remotePerm == dbEntry._remotePerm && !systemTagsChanged(serverEntry, dbEntry)) {
             recurseQueryServer = ParentNotChanged;
         }
         processFileFinalize(item, path, recurse, recurseQueryLocal, recurseQueryServer);
@@ -1927,7 +1948,8 @@ void ProcessDirectoryJob::processFileAnalyzeLocalInfo(
                 processRename(path);
                 recurseQueryServer = etag.get() == base._etag ? ParentNotChanged : NormalQuery;
             }
-            if (item->isDirectory() && serverEntry.isValid() && dbEntry.isValid() && serverEntry.etag == dbEntry._etag && serverEntry.remotePerm == dbEntry._remotePerm) {
+            if (item->isDirectory() && serverEntry.isValid() && dbEntry.isValid() && serverEntry.etag == dbEntry._etag
+                && serverEntry.remotePerm == dbEntry._remotePerm && !systemTagsChanged(serverEntry, dbEntry)) {
                 recurseQueryServer = ParentNotChanged;
             }
             processFileFinalize(item, path, item->isDirectory(), NormalQuery, recurseQueryServer);
@@ -2516,6 +2538,9 @@ DiscoverySingleDirectoryJob *ProcessDirectoryJob::startAsyncServerQuery()
     if (!_dirItem) {
         serverJob->setIsRootPath(); // query the fingerprint on the root
     }
+    if (_discoveryData->_syncOptions._syncSharedTags) {
+        serverJob->setRequestSystemTags(_discoveryData->_syncOptions.tagSyncOptions().hidden);
+    }
 
     connect(serverJob, &DiscoverySingleDirectoryJob::etag, this, &ProcessDirectoryJob::etag);
     connect(serverJob, &DiscoverySingleDirectoryJob::firstDirectoryFileId, this, &ProcessDirectoryJob::rootFileIdReceived);
@@ -2548,6 +2573,9 @@ DiscoverySingleDirectoryJob *ProcessDirectoryJob::startAsyncServerQuery()
         if (results) {
             _serverNormalQueryEntries = *results;
             _serverQueryDone = true;
+            if (_discoveryData->_syncOptions._syncSharedTags && serverJob->systemTagsEtag()) {
+                _discoveryData->_listedSystemTagsEtags.insert(_currentFolder._target, {serverJob->systemTagsEtag(), serverJob->hiddenSystemTagsEtag()});
+            }
             if (!serverJob->_dataFingerprint.isEmpty() && _discoveryData->_dataFingerprint.isEmpty()) {
                 _discoveryData->_dataFingerprint = serverJob->_dataFingerprint;
             }
@@ -2600,7 +2628,7 @@ void ProcessDirectoryJob::startAsyncLocalQuery()
 {
     QString localPath = _discoveryData->_localDir + _currentFolder._local;
     auto localJob = new DiscoverySingleLocalDirectoryJob(_discoveryData->_account, localPath, _discoveryData->_syncOptions._vfs.data(), _discoveryData->_fileSystemReliablePermissions);
-    localJob->setReadFileTags(_discoveryData->_syncOptions._syncPersonalTags);
+    localJob->setReadFileTags(_discoveryData->_syncOptions._syncPersonalTags || _discoveryData->_syncOptions._syncSharedTags);
 
     _discoveryData->_currentlyActiveJobs++;
     _pendingAsyncJobs++;

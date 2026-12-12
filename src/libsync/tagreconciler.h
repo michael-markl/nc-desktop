@@ -24,10 +24,12 @@ namespace OCC
  * locally, local tags the server cannot hold stay local, and a file whose content was replaced
  * never causes removals. See doc/personal-tags.md.
  */
-class OWNCLOUDSYNC_EXPORT PersonalTagReconciler
+class OWNCLOUDSYNC_EXPORT TagReconciler
 {
 public:
     using StorablePredicate = std::function<bool(const QString &)>;
+    /// Whether the server accepts a tag; defaults to the personal tags app's rules.
+    using ManageablePredicate = std::function<bool(const QString &)>;
 
     struct Input {
         /// The tags both sides last agreed on; std::nullopt if they never did.
@@ -66,9 +68,11 @@ public:
     [[nodiscard]] static bool needsReconcile(const std::optional<QStringList> &base,
                                              const std::optional<QStringList> &localTags,
                                              const std::optional<QStringList> &remoteTags,
-                                             const StorablePredicate &isStorableLocally);
+                                             const StorablePredicate &isStorableLocally,
+                                             const ManageablePredicate &isManageableTag = &TagReconciler::isManageable);
 
-    [[nodiscard]] static Plan plan(const Input &input, const StorablePredicate &isStorableLocally);
+    [[nodiscard]] static Plan
+    plan(const Input &input, const StorablePredicate &isStorableLocally, const ManageablePredicate &isManageableTag = &TagReconciler::isManageable);
 
     /**
      * @brief The new base from the tags each side actually has after a run.
@@ -79,7 +83,8 @@ public:
     [[nodiscard]] static QStringList updatedBase(const std::optional<QStringList> &oldBase,
                                                  const QStringList &localTagsAfter,
                                                  const QStringList &remoteTagsAfter,
-                                                 const StorablePredicate &isStorableLocally);
+                                                 const StorablePredicate &isStorableLocally,
+                                                 const ManageablePredicate &isManageableTag = &TagReconciler::isManageable);
 };
 
 }

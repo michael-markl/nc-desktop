@@ -56,6 +56,8 @@ constexpr auto networkProxyNeedsAuthC = "networkProxyNeedsAuth";
 constexpr auto networkProxyUserC = "networkProxyUser";
 constexpr auto networkUploadLimitSettingC = "networkUploadLimitSetting";
 constexpr auto syncPersonalTagsC = "syncPersonalTags";
+constexpr auto syncSharedTagsC = "syncSharedTags";
+constexpr auto syncHiddenTagsC = "syncHiddenTags";
 constexpr auto networkDownloadLimitSettingC = "networkDownloadLimitSetting";
 constexpr auto networkUploadLimitC = "networkUploadLimit";
 constexpr auto networkDownloadLimitC = "networkDownloadLimit";
@@ -438,6 +440,8 @@ void AccountManager::saveAccountHelper(const AccountPtr &account, QSettings &set
     settings.setValue(networkUploadLimitC, account->uploadLimit());
     settings.setValue(networkDownloadLimitC, account->downloadLimit());
     settings.setValue(syncPersonalTagsC, account->syncPersonalTags());
+    settings.setValue(syncSharedTagsC, account->syncSharedTags());
+    settings.setValue(syncHiddenTagsC, account->syncHiddenTags());
 
     const auto proxyPasswordKey = QString(account->userIdAtHostWithPort() + networkProxyPasswordKeychainKeySuffixC);
     if (const auto proxyPassword = account->proxyPassword(); proxyPassword.isEmpty()) {
@@ -698,6 +702,8 @@ AccountPtr AccountManager::loadAccountHelper(QSettings &settings)
     acc->setUploadLimit(settings.value(networkUploadLimitC).toInt());
     acc->setDownloadLimit(settings.value(networkDownloadLimitC).toInt());
     acc->setSyncPersonalTags(settings.value(syncPersonalTagsC, true).toBool());
+    acc->setSyncSharedTags(settings.value(syncSharedTagsC, true).toBool());
+    acc->setSyncHiddenTags(settings.value(syncHiddenTagsC, false).toBool());
 
     ConfigFile configFile;
     const auto proxyPasswordKey = QString(acc->userIdAtHostWithPort() + networkProxyPasswordKeychainKeySuffixC);

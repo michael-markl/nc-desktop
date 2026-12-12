@@ -312,11 +312,18 @@ private Q_SLOTS:
         const auto account = addTestAccount(u"https://cloud.example.com"_s, u"dave"_s)->account();
         QVERIFY(account->syncPersonalTags());
 
+        QVERIFY(account->syncSharedTags());
+        QVERIFY(!account->syncHiddenTags());
+
         account->setSyncPersonalTags(false);
+        account->setSyncSharedTags(false);
+        account->setSyncHiddenTags(true);
         AccountManager::instance()->saveAccount(account);
 
         QSettings settings(ConfigFile().configFile(), QSettings::IniFormat);
         QCOMPARE(settings.value(u"Accounts/%1/syncPersonalTags"_s.arg(account->id())).toBool(), false);
+        QCOMPARE(settings.value(u"Accounts/%1/syncSharedTags"_s.arg(account->id())).toBool(), false);
+        QCOMPARE(settings.value(u"Accounts/%1/syncHiddenTags"_s.arg(account->id())).toBool(), true);
     }
 
     void testSyncPersonalTagsIsRestoredPerAccount_data()
@@ -357,6 +364,9 @@ private Q_SLOTS:
         const auto accounts = AccountManager::instance()->accounts();
         QCOMPARE(accounts.size(), 1);
         QCOMPARE(accounts.first()->account()->syncPersonalTags(), expected);
+        // Without stored values, shared tags default to on and hidden tags to off.
+        QCOMPARE(accounts.first()->account()->syncSharedTags(), true);
+        QCOMPARE(accounts.first()->account()->syncHiddenTags(), false);
         AccountManager::instance()->shutdown();
     }
 

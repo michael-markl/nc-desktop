@@ -1642,6 +1642,34 @@ void Account::setSyncPersonalTags(bool enabled)
     Q_EMIT syncPersonalTagsChanged();
 }
 
+bool Account::syncSharedTags() const
+{
+    return _syncSharedTags;
+}
+
+void Account::setSyncSharedTags(bool enabled)
+{
+    if (enabled == _syncSharedTags) {
+        return;
+    }
+    _syncSharedTags = enabled;
+    Q_EMIT syncSharedTagsChanged();
+}
+
+bool Account::syncHiddenTags() const
+{
+    return _syncHiddenTags;
+}
+
+void Account::setSyncHiddenTags(bool enabled)
+{
+    if (enabled == _syncHiddenTags) {
+        return;
+    }
+    _syncHiddenTags = enabled;
+    Q_EMIT syncHiddenTagsChanged();
+}
+
 unsigned int Account::uploadLimit() const
 {
     return _uploadLimit;

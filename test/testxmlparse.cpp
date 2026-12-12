@@ -136,6 +136,49 @@ private Q_SLOTS:
         QVERIFY(_subdirs.size() == 1);
     }
 
+    void testParserSystemTags()
+    {
+        const QByteArray testXml =
+            "<?xml version='1.0' encoding='utf-8'?>"
+            "<d:multistatus xmlns:d=\"DAV:\" xmlns:oc=\"http://owncloud.org/ns\" xmlns:nc=\"http://nextcloud.org/ns\""
+            " xmlns:st=\"https://github.com/michael-markl/personal-tags-for-nextcloud/ns/systemtags-sync\">"
+            "<d:response><d:href>/oc/remote.php/dav/files/admin/doc.txt</d:href><d:propstat><d:prop>"
+            "<d:getetag>\"abc\"</d:getetag>"
+            "<nc:system-tags>"
+            "<nc:system-tag oc:id=\"5\" oc:can-assign=\"true\" oc:user-visible=\"true\" oc:user-assignable=\"true\" nc:color=\"\">R&amp;D "
+            "&lt;x&gt;</nc:system-tag>"
+            "<nc:system-tag oc:id=\"7\" oc:can-assign=\"false\" oc:user-visible=\"false\" oc:user-assignable=\"false\" nc:color=\"\">Retention</nc:system-tag>"
+            "</nc:system-tags>"
+            "<st:systemtags-etag>e1</st:systemtags-etag>"
+            "<st:hidden-systemtags-etag/>"
+            "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            "</d:multistatus>";
+
+        LsColXMLParser parser;
+        QMap<QString, QString> properties;
+        connect(&parser, &LsColXMLParser::directoryListingIterated, this, [&properties](const QString &, const QMap<QString, QString> &map) {
+            properties = map;
+        });
+        QHash<QString, ExtraFolderInfo> sizes;
+        QVERIFY(parser.parse(testXml, &sizes, "/oc/remote.php/dav/files/admin"));
+
+        RemoteInfo info;
+        LsColJob::propertyMapToRemoteInfo(properties, RemotePermissions::MountedPermissionAlgorithm::UseMountRootProperty, info);
+        QVERIFY(info.systemTags);
+        QCOMPARE(info.systemTags->size(), 2);
+        QCOMPARE(info.systemTags->at(0), (RemoteSystemTag{QStringLiteral("5"), QStringLiteral("R&D <x>"), true, true}));
+        QCOMPARE(info.systemTags->at(1), (RemoteSystemTag{QStringLiteral("7"), QStringLiteral("Retention"), false, false}));
+        QCOMPARE(info.systemTagsEtag, std::optional<QByteArray>("e1"));
+        QCOMPARE(info.hiddenSystemTagsEtag, std::optional<QByteArray>(""));
+        QCOMPARE(info.etag, QByteArray("abc"));
+
+        // Without the properties, nothing is known.
+        RemoteInfo plain;
+        LsColJob::propertyMapToRemoteInfo({}, RemotePermissions::MountedPermissionAlgorithm::UseMountRootProperty, plain);
+        QVERIFY(!plain.systemTags);
+        QVERIFY(!plain.systemTagsEtag);
+    }
+
     void testParserBrokenXml() {
         const QByteArray testXml = "X<?xml version='1.0' encoding='utf-8'?>"
               "<d:multistatus xmlns:d=\"DAV:\" xmlns:s=\"http://sabredav.org/ns\" xmlns:oc=\"http://owncloud.org/ns\">"
