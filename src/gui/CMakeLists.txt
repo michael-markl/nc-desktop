@@ -146,6 +146,10 @@ set(client_SRCS
     owncloudsetupwizard.cpp
     passwordinputdialog.h
     passwordinputdialog.cpp
+    personaltagssettingspanel.h
+    personaltagssettingspanel.cpp
+    personaltagsyncstatus.h
+    personaltagsyncstatus.cpp
     selectivesyncdialog.h
     selectivesyncdialog.cpp
     settingsdialog.h

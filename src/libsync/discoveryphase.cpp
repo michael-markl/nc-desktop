@@ -9,6 +9,7 @@
 #include "common/utility.h"
 #include "configfile.h"
 #include "discovery.h"
+#include "filetags.h"
 #include "helpers.h"
 #include "progressdispatcher.h"
 #include "account.h"
@@ -416,6 +417,10 @@ void DiscoverySingleLocalDirectoryJob::run() {
             const QString absoluteLocalPath = localPath + QLatin1Char('/') + i.name;
             i.isLocked = FileSystem::isFileLocked(absoluteLocalPath, FileSystem::LockMode::SharedRead);
             qCDebug(lcDiscovery) << "File" << absoluteLocalPath << "isLocked" << i.isLocked;
+        }
+
+        if (_readFileTags && !i.isSymLink && !i.isVirtualFile && i.type != ItemTypeSkipError) {
+            i.tags = FileTags::readLocalTags(localPath + QLatin1Char('/') + i.name);
         }
 
         results.push_back(i);

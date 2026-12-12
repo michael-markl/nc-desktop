@@ -70,6 +70,12 @@ public:
     void keyValueStoreDelete(const QString &key);
 
     [[nodiscard]] bool deleteFileRecord(const QString &filename, bool recursively = false);
+    /**
+     * @brief Save the tags both sides agreed on for @p filename; std::nullopt clears them.
+     *
+     * This is the only way to change the tag base: setFileRecord() keeps the stored value.
+     */
+    [[nodiscard]] bool setFileTagBase(const QString &filename, const std::optional<QStringList> &tags);
     [[nodiscard]] bool updateFileRecordChecksum(
         const QString &filename,
         const QByteArray &contentChecksum,

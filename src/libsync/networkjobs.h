@@ -431,6 +431,7 @@ public:
         Post,
         Put,
         Delete,
+        Patch,
         };
 
     explicit SimpleApiJob(const AccountPtr &account, const QString &path, QObject *parent = nullptr);

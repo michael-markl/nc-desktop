@@ -23,6 +23,7 @@
 #include <QWaitCondition>
 #include <QRunnable>
 #include <deque>
+#include <optional>
 
 class ExcludedFiles;
 
@@ -65,6 +66,7 @@ struct LocalInfo
     bool isMetadataMissing = false;
     bool isPermissionsInvalid = false;
     bool isLocked = false;
+    std::optional<QStringList> tags; //!< std::nullopt if the tags were not read or cannot be read.
     [[nodiscard]] bool isValid() const { return !name.isNull(); }
 };
 
@@ -83,6 +85,12 @@ public:
                                               bool fileSystemReliablePermissions,
                                               QObject *parent = nullptr);
 
+    /** @brief Also read the local tags of each entry. */
+    void setReadFileTags(bool readFileTags)
+    {
+        _readFileTags = readFileTags;
+    }
+
     void run() override;
 Q_SIGNALS:
     void finished(QVector<OCC::LocalInfo> result);
@@ -97,6 +105,8 @@ private:
     AccountPtr _account;
     OCC::Vfs* _vfs;
     bool _fileSystemReliablePermissions = false;
+    bool _readFileTags = false;
+
 public:
 };
 
@@ -313,6 +323,9 @@ public:
     QVector<QString> _filesUnscheduleSync;
 
     QStringList _listExclusiveFiles;
+
+    /// Items whose local tags differ from their tag base; reconciled by PersonalTagSyncJob after propagation.
+    QStringList _personalTagCandidates;
 
     QStringList _forbiddenFilenames;
     QStringList _forbiddenBasenames;

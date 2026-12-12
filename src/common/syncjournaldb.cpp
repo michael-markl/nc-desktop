@@ -48,7 +48,7 @@ Q_LOGGING_CATEGORY(lcDb, "nextcloud.sync.database", QtInfoMsg)
         "SELECT path, inode, modtime, type, md5, fileid, remotePerm, filesize," \
         "  ignoredChildrenRemote, contentchecksumtype.name || ':' || contentChecksum, e2eMangledName, isE2eEncrypted, e2eCertificateFingerprint, " \
         "  lock, lockOwnerDisplayName, lockOwnerId, lockType, lockOwnerEditor, lockTime, lockTimeout, lockToken, isShared, lastShareStateFetchedTimestmap, " \
-        "  sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable" \
+        "  sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable, tagList" \
         " FROM metadata" \
         "  LEFT JOIN checksumtype as contentchecksumtype ON metadata.contentChecksumTypeId == contentchecksumtype.id"
 
@@ -81,6 +81,11 @@ static void fillFileRecordFromGetQuery(SyncJournalFileRecord &rec, SqlQuery &que
     rec._livePhotoFile = query.stringValue(25);
     rec._folderQuota.bytesUsed = query.int64Value(26);
     rec._folderQuota.bytesAvailable = query.int64Value(27);
+    if (query.nullValue(28)) {
+        rec._tagBase.reset();
+    } else {
+        rec._tagBase = QString::fromUtf8(query.baValue(28)).split(u'\n', Qt::SkipEmptyParts);
+    }
 }
 
 static QByteArray defaultJournalMode(const QString &dbPath)
@@ -940,6 +945,8 @@ bool SyncJournalDb::updateMetadataTableStructure()
         addColumn(quotaBytesAvailable, bigInt, false, defaultCommand);
     }
 
+    addColumn(u"tagList"_s, u"TEXT"_s);
+
     return re;
 }
 
@@ -1102,8 +1109,10 @@ Result<void, QString> SyncJournalDb::setFileRecord(const SyncJournalFileRecord &
     const auto query = _queryManager.get(PreparedSqlQueryManager::SetFileRecordQuery, QByteArrayLiteral("INSERT OR REPLACE INTO metadata "
                                                                                                         "(phash, pathlen, path, inode, uid, gid, mode, modtime, type, md5, fileid, remotePerm, filesize, ignoredChildrenRemote, "
                                                                                                         "contentChecksum, contentChecksumTypeId, e2eMangledName, isE2eEncrypted, e2eCertificateFingerprint, lock, lockType, lockOwnerDisplayName, lockOwnerId, "
-                                                                                                        "lockOwnerEditor, lockTime, lockTimeout, lockToken, isShared, lastShareStateFetchedTimestmap, sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable) "
-                                                                                                        "VALUES (?1 , ?2, ?3 , ?4 , ?5 , ?6 , ?7,  ?8 , ?9 , ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34);"),
+                                                                                                        "lockOwnerEditor, lockTime, lockTimeout, lockToken, isShared, lastShareStateFetchedTimestmap, sharedByMe, isLivePhoto, livePhotoFile, quotaBytesUsed, quotaBytesAvailable, tagList) "
+                                                                                                        "VALUES (?1 , ?2, ?3 , ?4 , ?5 , ?6 , ?7,  ?8 , ?9 , ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, "
+                                                                                                        // Keep the tag base, which only setFileTagBase() changes.
+                                                                                                        "(SELECT tagList FROM metadata WHERE phash == ?1));"),
         _db);
     if (!query) {
         qCWarning(lcDb) << "database error:" << query->error();
@@ -1718,6 +1727,34 @@ bool SyncJournalDb::ensureCorrectEncryptionStatus()
 
     if (!folderQuery->exec()) {
         qCWarning(lcDb) << "database error:" << folderQuery->error();
+        return false;
+    }
+
+    return true;
+}
+
+bool SyncJournalDb::setFileTagBase(const QString &filename, const std::optional<QStringList> &tags)
+{
+    QMutexLocker locker(&_mutex);
+
+    qCDebug(lcDb) << "Updating tag base" << filename << "known:" << tags.has_value() << tags.value_or(QStringList{});
+
+    const auto phash = getPHash(filename.toUtf8());
+    if (!checkConnect()) {
+        qCWarning(lcDb) << "Failed to connect database.";
+        return false;
+    }
+
+    const auto query = _queryManager.get(PreparedSqlQueryManager::SetFileTagBaseQuery, "UPDATE metadata SET tagList = ?2 WHERE phash == ?1;"_ba, _db);
+    if (!query) {
+        qCWarning(lcDb) << "database error:" << query->error();
+        return false;
+    }
+    query->bindValue(1, phash);
+    // A null QString binds SQL NULL; a QByteArray, even an empty one, binds text.
+    query->bindValue(2, tags ? QVariant(tags->join(u'\n').toUtf8()) : QVariant(QString{}));
+    if (!query->exec()) {
+        qCWarning(lcDb) << "database error:" << query->error();
         return false;
     }
 

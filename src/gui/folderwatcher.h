@@ -63,6 +63,9 @@ public:
 
     [[nodiscard]] bool canSetPermissions() const;
 
+    /// Whether changes of local tags matter, because the folder's account synchronizes personal tags.
+    [[nodiscard]] bool watchesTagChanges() const;
+
     /**
      * Triggers a change in the path and verifies a notification arrives.
      *

@@ -307,6 +307,59 @@ private Q_SLOTS:
         QVERIFY(ConfigFile().serverManagedSettings().enforced.isEmpty());
     }
 
+    void testSyncPersonalTagsIsSavedPerAccount()
+    {
+        const auto account = addTestAccount(u"https://cloud.example.com"_s, u"dave"_s)->account();
+        QVERIFY(account->syncPersonalTags());
+
+        account->setSyncPersonalTags(false);
+        AccountManager::instance()->saveAccount(account);
+
+        QSettings settings(ConfigFile().configFile(), QSettings::IniFormat);
+        QCOMPARE(settings.value(u"Accounts/%1/syncPersonalTags"_s.arg(account->id())).toBool(), false);
+    }
+
+    void testSyncPersonalTagsIsRestoredPerAccount_data()
+    {
+        QTest::addColumn<QVariant>("storedValue");
+        QTest::addColumn<bool>("expected");
+        QTest::newRow("off") << QVariant(false) << false;
+        QTest::newRow("on") << QVariant(true) << true;
+        QTest::newRow("missing defaults to on") << QVariant() << true;
+    }
+
+    void testSyncPersonalTagsIsRestoredPerAccount()
+    {
+        QFETCH(QVariant, storedValue);
+        QFETCH(bool, expected);
+
+        AccountManager::instance()->shutdown();
+        {
+            QSettings settings(ConfigFile().configFile(), QSettings::IniFormat);
+            settings.clear();
+            settings.beginGroup(u"Accounts"_s);
+            settings.setValue(u"version"_s, accountSettingsVersion);
+            settings.beginGroup(u"tagged"_s);
+            settings.setValue(u"version"_s, accountSettingsVersion);
+            settings.setValue(u"url"_s, u"https://cloud.example.com"_s);
+            settings.setValue(u"authType"_s, u"webflow"_s);
+            settings.setValue(u"webflow_user"_s, u"erin"_s);
+            settings.setValue(u"dav_user"_s, u"erin"_s);
+            if (storedValue.isValid()) {
+                settings.setValue(u"syncPersonalTags"_s, storedValue);
+            }
+            settings.endGroup();
+            settings.endGroup();
+            settings.sync();
+        }
+
+        QCOMPARE(AccountManager::instance()->restore(false), AccountManager::AccountsRestoreSuccess);
+        const auto accounts = AccountManager::instance()->accounts();
+        QCOMPARE(accounts.size(), 1);
+        QCOMPARE(accounts.first()->account()->syncPersonalTags(), expected);
+        AccountManager::instance()->shutdown();
+    }
+
     void restoresPublicShareLinkWithBasicCredentials()
     {
         const auto accountId = QStringLiteral("public-share");

@@ -9,6 +9,7 @@
 #include <cstdint>
 
 #include <QMutex>
+#include <QPointer>
 #include <QThread>
 #include <QString>
 #include <QSet>
@@ -24,6 +25,7 @@
 #include "accountfwd.h"
 #include "discoveryphase.h"
 #include "common/checksums.h"
+#include "personaltagsyncresult.h"
 
 class QProcess;
 
@@ -33,6 +35,7 @@ class SyncJournalFileRecord;
 class SyncJournalDb;
 class OwncloudPropagator;
 class ProcessDirectoryJob;
+class PersonalTagSyncJob;
 
 enum AnotherSyncNeeded {
     NoFollowUpSync,
@@ -159,6 +162,9 @@ Q_SIGNALS:
     void rootEtag(const QByteArray &, const QDateTime &);
     // Emitted once for the first valid root ID. A null instance ID means the DAV suffix could not be determined.
     void rootFileIdReceived(qint64 fileId, const QByteArray &instanceId);
+
+    /// Personal tag synchronization finished for this run; not emitted if it was aborted.
+    void personalTagSyncFinished(const OCC::PersonalTagSyncResult &result);
 
     // after the above signals. with the items that actually need propagating
     void aboutToPropagate(OCC::SyncFileItemVector &);
@@ -297,6 +303,8 @@ private:
     // Removes stale and adds missing conflict records after sync
     void caseClashConflictRecordMaintenance();
 
+    void finishPropagation(OCC::SyncFileItem::Status status);
+
     // cleanup and emit the finished signal
     void finalize(bool success);
 
@@ -331,8 +339,11 @@ private:
     QString _remotePath;
     QByteArray _remoteRootEtag;
     bool _rootFileIdReceived = false;
+    /// The server's instance ID from the latest root listing; the part of `oc:id` after the file ID.
+    QByteArray _instanceId;
     SyncJournalDb *_journal;
     std::unique_ptr<DiscoveryPhase> _discoveryPhase;
+    QPointer<PersonalTagSyncJob> _personalTagSyncJob;
     QSharedPointer<OwncloudPropagator> _propagator;
 
     QSet<QString> _bulkUploadBlackList;

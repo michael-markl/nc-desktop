@@ -29,6 +29,7 @@ public:
     QStringList addCoalescedPaths(const QStringList &) const;
     void doNotifyParent(const QStringList &);
     void notifyAll();
+    [[nodiscard]] bool watchesTagChanges() const;
 
     /// On OSX the watcher is ready when the ctor finished.
     bool _ready = true;

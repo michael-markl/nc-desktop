@@ -55,6 +55,15 @@ set(libsync_SRCS
     encryptedfoldermetadatahandler.cpp
     filesystem.h
     filesystem.cpp
+    filetags.h
+    filetags.cpp
+    personaltags.h
+    personaltags.cpp
+    personaltagreconciler.h
+    personaltagreconciler.cpp
+    personaltagsyncjob.h
+    personaltagsyncresult.h
+    personaltagsyncjob.cpp
     helpers.cpp
     httplogger.h
     httplogger.cpp

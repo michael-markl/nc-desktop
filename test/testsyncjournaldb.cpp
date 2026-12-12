@@ -129,6 +129,64 @@ private Q_SLOTS:
         QCOMPARE(storedRecord._folderQuota.bytesUsed, 100);
     }
 
+    void testFileTagBase()
+    {
+        const auto path = "tagged/file.txt"_ba;
+        SyncJournalFileRecord record;
+        record._path = path;
+        record._modtime = dropMsecs(QDateTime::currentDateTime());
+        record._type = ItemTypeFile;
+        record._etag = "e1";
+        record._fileId = "tagged";
+        QVERIFY(_db.setFileRecord(record));
+
+        SyncJournalFileRecord storedRecord;
+        QVERIFY(_db.getFileRecord(path, &storedRecord));
+        QVERIFY(!storedRecord._tagBase);
+
+        // An empty base is stored as agreement on "no tags", not as an unknown base.
+        QVERIFY(_db.setFileTagBase(QString::fromUtf8(path), QStringList{}));
+        QVERIFY(_db.getFileRecord(path, &storedRecord));
+        QCOMPARE(storedRecord._tagBase, std::optional<QStringList>(QStringList{}));
+
+        const auto tags = QStringList{u"a & b"_s, u"project"_s, u"ärger"_s};
+        QVERIFY(_db.setFileTagBase(QString::fromUtf8(path), tags));
+        QVERIFY(_db.getFileRecord(path, &storedRecord));
+        QCOMPARE(storedRecord._tagBase, std::optional<QStringList>(tags));
+
+        // setFileRecord() replaces the row but keeps the stored base, whatever the record holds.
+        record._etag = "e2";
+        record._tagBase = QStringList{u"stale"_s};
+        QVERIFY(_db.setFileRecord(record));
+        QVERIFY(_db.getFileRecord(path, &storedRecord));
+        QCOMPARE(storedRecord._etag, "e2"_ba);
+        QCOMPARE(storedRecord._tagBase, std::optional<QStringList>(tags));
+
+        QVERIFY(_db.setFileTagBase(QString::fromUtf8(path), std::nullopt));
+        QVERIFY(_db.getFileRecord(path, &storedRecord));
+        QVERIFY(!storedRecord._tagBase);
+
+        // A record written for a new path (a rename) starts without a base.
+        QVERIFY(_db.setFileTagBase(QString::fromUtf8(path), tags));
+        QVERIFY(_db.deleteFileRecord(QString::fromUtf8(path)));
+        record._path = "tagged/renamed.txt";
+        QVERIFY(_db.setFileRecord(record));
+        QVERIFY(_db.getFileRecord("tagged/renamed.txt"_ba, &storedRecord));
+        QVERIFY(!storedRecord._tagBase);
+
+        // A deleted record loses its base, so a new file at the old path starts without one.
+        record._path = path;
+        record._tagBase.reset();
+        QVERIFY(_db.setFileRecord(record));
+        QVERIFY(_db.getFileRecord(path, &storedRecord));
+        QVERIFY(!storedRecord._tagBase);
+
+        // Setting a base for a path without a record does nothing.
+        QVERIFY(_db.setFileTagBase(u"missing"_s, tags));
+        QVERIFY(_db.getFileRecord("missing"_ba, &storedRecord));
+        QVERIFY(!storedRecord.isValid());
+    }
+
     void testFolderMigration() {
         const auto quotaBytesUsed =  QStringLiteral("quotaBytesUsed");
         const auto quotaBytesAvailable =  QStringLiteral("quotaBytesAvailable");

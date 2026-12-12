@@ -65,7 +65,9 @@ static void callback(
         | kFSEventStreamEventFlagItemRenamed // also coming for moves to trash in finder
         | kFSEventStreamEventFlagItemModified // for content change
         | kFSEventStreamEventFlagItemCloned; // for cloned items (since 10.13)
-    //We ignore other flags, e.g. for owner change, xattr change, Finder label change etc
+    // Finder tags are an extended attribute; other xattr, owner or label changes are ignored.
+    const auto watcher = reinterpret_cast<FolderWatcherPrivate *>(clientCallBackInfo);
+    const auto interestingFlags = watcher->watchesTagChanges() ? c_interestingFlags | kFSEventStreamEventFlagItemXattrMod : c_interestingFlags;
 
     QStringList paths;
     CFArrayRef eventPaths = (CFArrayRef)eventPathsVoid;
@@ -78,7 +80,7 @@ static void callback(
         CFStringGetCharacters(path, CFRangeMake(0, pathLength), reinterpret_cast<UniChar *>(qstring.data()));
         QString fn = qstring.normalized(QString::NormalizationForm_C);
 
-        if (!(eventFlags[i] & c_interestingFlags)) {
+        if (!(eventFlags[i] & interestingFlags)) {
             qCDebug(lcFolderWatcher) << "Ignoring non-content changes for" << fn << eventFlags[i];
             continue;
         }
@@ -86,7 +88,7 @@ static void callback(
         paths.append(fn);
     }
 
-    reinterpret_cast<FolderWatcherPrivate *>(clientCallBackInfo)->doNotifyParent(paths);
+    watcher->doNotifyParent(paths);
 }
 
 void FolderWatcherPrivate::startWatching()
@@ -133,6 +135,11 @@ void FolderWatcherPrivate::doNotifyParent(const QStringList &paths)
 {
     const QStringList totalPaths = addCoalescedPaths(paths);
     _parent->changeDetected(totalPaths);
+}
+
+bool FolderWatcherPrivate::watchesTagChanges() const
+{
+    return _parent->watchesTagChanges();
 }
 
 void FolderWatcherPrivate::notifyAll()

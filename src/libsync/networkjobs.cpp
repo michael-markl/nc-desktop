@@ -1362,6 +1362,8 @@ QByteArray SimpleApiJob::verbToString() const
         return "PUT";
     case Verb::Delete:
         return "DELETE";
+    case Verb::Patch:
+        return "PATCH";
     }
     return "GET";
 }
@@ -1378,6 +1380,10 @@ SimpleApiJob::Verb SimpleApiJob::stringToVerb(const QString &verb) const
 
     if (verb == QStringLiteral("DELETE")) {
         return Verb::Delete;
+    }
+
+    if (verb == "PATCH"_L1) {
+        return Verb::Patch;
     }
 
     return Verb::Get;

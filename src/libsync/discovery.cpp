@@ -9,6 +9,8 @@
 #include "common/filesystembase.h"
 #include "common/syncjournaldb.h"
 #include "filesystem.h"
+#include "filetags.h"
+#include "personaltagreconciler.h"
 #include "syncfileitem.h"
 #include "progressdispatcher.h"
 #include <QDebug>
@@ -626,6 +628,8 @@ void ProcessDirectoryJob::processFile(PathTuple path,
         return; // Ignore this.
     }
 
+    queuePersonalTagSync(path, localEntry, serverEntry, dbEntry);
+
     const auto item = SyncFileItem::fromSyncJournalFileRecord(dbEntry);
     item->_file = path._target;
     item->_originalFile = path._original;
@@ -712,6 +716,31 @@ static bool computeLocalChecksum(const QByteArray &header, const QString &path, 
         }
     }
     return false;
+}
+
+void ProcessDirectoryJob::queuePersonalTagSync(const PathTuple &path,
+                                               const LocalInfo &localEntry,
+                                               const RemoteInfo &serverEntry,
+                                               const SyncJournalFileRecord &dbEntry)
+{
+    if (!_discoveryData->_syncOptions._syncPersonalTags || !localEntry.isValid()) {
+        return;
+    }
+
+    const auto isEncrypted = (_dirItem && _dirItem->isEncrypted()) || serverEntry.isE2eEncrypted() || dbEntry.isE2eEncrypted();
+    const auto isVirtual = localEntry.isVirtualFile || dbEntry.isVirtualFile();
+    if (isEncrypted || isVirtual || localEntry.isSymLink) {
+        return;
+    }
+
+    // Server-side changes arrive through the app's change feed; discovery only sees local changes.
+    const auto base = dbEntry.isValid() ? dbEntry._tagBase : std::nullopt;
+    if (!PersonalTagReconciler::needsReconcile(base, localEntry.tags, std::nullopt, FileTags::isStorableLocally)) {
+        return;
+    }
+
+    qCDebug(lcDisco) << "Local personal tags changed:" << path._target;
+    _discoveryData->_personalTagCandidates.append(path._target);
 }
 
 void ProcessDirectoryJob::postProcessServerNew(const SyncFileItemPtr &item,
@@ -2571,6 +2600,7 @@ void ProcessDirectoryJob::startAsyncLocalQuery()
 {
     QString localPath = _discoveryData->_localDir + _currentFolder._local;
     auto localJob = new DiscoverySingleLocalDirectoryJob(_discoveryData->_account, localPath, _discoveryData->_syncOptions._vfs.data(), _discoveryData->_fileSystemReliablePermissions);
+    localJob->setReadFileTags(_discoveryData->_syncOptions._syncPersonalTags);
 
     _discoveryData->_currentlyActiveJobs++;
     _pendingAsyncJobs++;

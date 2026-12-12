@@ -14,6 +14,7 @@
 #include "common/syncjournalfilerecord.h"
 #include "common/utility.h"
 #include "filesystem.h"
+#include "filetags.h"
 #include "propagatorjobs.h"
 #include <common/asserts.h>
 #include <common/constants.h>
@@ -1236,6 +1237,10 @@ void PropagateDownloadFile::downloadFinished()
         }
 #endif
         preserveGroupOwnership(_tmpFile.fileName(), existingFile);
+
+        if (propagator()->syncOptions()._syncPersonalTags && !FileTags::copyLocalTags(filename, _tmpFile.fileName())) {
+            qCWarning(lcPropagateDownload) << "Cannot keep the local tags of" << _item->_file;
+        }
 
         // Make the file a hydrated placeholder if possible
         const auto result = propagator()->syncOptions()._vfs->convertToPlaceholder(_tmpFile.fileName(), *_item, filename);

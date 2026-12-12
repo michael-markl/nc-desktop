@@ -71,6 +71,12 @@ public:
     /// Websocket url for files push notifications if available
     [[nodiscard]] QUrl pushNotificationsWebSocketUrl() const;
 
+    /// The API version of the personal tags app, or 0 if the server does not have the app.
+    [[nodiscard]] int personalTagsApiVersion() const;
+
+    /// The notify_push message the personal tags app sends when tags change.
+    [[nodiscard]] QString personalTagsPushMessage() const;
+
     /// disable parallel upload in chunking
     [[nodiscard]] bool chunkingParallelUploadDisabled() const;
 
