@@ -1,0 +1,299 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Releases Tagscloud from the stable branch: builds the Linux AppImage and the macOS disk image
+# with the given version, checks both, then creates the tag and the GitHub release. It also runs the
+# Linux and macOS CI on the commit itself, so it can start right after a merge; the release is only
+# created when CI passes.
+name: Tagscloud release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, the upstream version followed by -tagscloud and a number, for example 35.0.5-tagscloud.1
+        required: true
+        type: string
+      dry-run:
+        description: Build and check everything, but create no tag and no release
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: tagscloud-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Check the version and the commit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      suffix: ${{ steps.check.outputs.suffix }}
+      upstream: ${{ steps.check.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Check the version
+        id: check
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+
+          [ "$GITHUB_REF" = refs/heads/stable ] || fail "Releases are made from the stable branch, not $GITHUB_REF."
+
+          part() { sed -nE "s/^set\(MIRALL_VERSION_$1 +([0-9]+)\).*/\1/p" VERSION.cmake; }
+          upstream="$(part MAJOR).$(part MINOR).$(part PATCH)"
+          [[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-tagscloud\.([1-9][0-9]*)$ ]] \
+            || fail "The version has to look like $upstream-tagscloud.1, not $VERSION."
+          [ "${BASH_REMATCH[1]}" = "$upstream" ] || fail "The version has to start with the upstream version $upstream."
+          suffix="-tagscloud.${BASH_REMATCH[2]}"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            fail "The tag v$VERSION exists already."
+          fi
+
+          {
+            echo "version=$VERSION"
+            echo "suffix=$suffix"
+            echo "upstream=$upstream"
+          } >> "$GITHUB_OUTPUT"
+
+  # The release runs CI itself on its commit, next to its own builds; nothing is published unless
+  # both CI workflows pass.
+  ci-linux:
+    name: CI on Linux
+    needs: prepare
+    uses: ./.github/workflows/tagscloud.yml
+    permissions:
+      contents: read
+
+  ci-macos:
+    name: CI on macOS
+    needs: prepare
+    uses: ./.github/workflows/tagscloud-macos.yml
+    permissions:
+      contents: read
+
+  appimage:
+    name: Linux AppImage
+    needs: prepare
+    runs-on: ubuntu-latest
+    container: ghcr.io/nextcloud/continuous-integration-client-appimage-qt6:client-appimage-el9-6.11.2-5
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      SUFFIX: ${{ needs.prepare.outputs.suffix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Configure, compile and package
+        id: build-appimage
+        run: |
+          BUILDNR=0 VERSION_SUFFIX="$SUFFIX" BUILD_UPDATER=OFF DESKTOP_CLIENT_ROOT=`pwd` APPNAME=Tagscloud EXECUTABLE_NAME=tagscloud QT_BASE_DIR=/root/linux-gcc-x86_64 /bin/bash -c "./admin/linux/build-appimage.sh"
+      - name: Name the AppImage after the release
+        run: |
+          mkdir dist
+          mv "${{ steps.build-appimage.outputs.APPIMAGE_NAME }}" "dist/Tagscloud-$VERSION-x86_64.AppImage"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-appimage
+          path: dist/Tagscloud-${{ needs.prepare.outputs.version }}-x86_64.AppImage
+          compression-level: 0 # squashfs is already compressed
+
+  appimage-smoke-test:
+    name: AppImage smoke test
+    needs: [prepare, appimage]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-appimage
+          path: dist
+      - uses: ./.github/actions/tagscloud-smoke-test
+        with:
+          appimage: dist/Tagscloud-${{ needs.prepare.outputs.version }}-x86_64.AppImage
+          expected-version: ${{ needs.prepare.outputs.version }}
+          artifact-name: release-smoke-test
+
+  macos:
+    name: macOS disk image
+    needs: prepare
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      SUFFIX: ${{ needs.prepare.outputs.suffix }}
+      # The same values as in the "Tagscloud macOS" workflow, so that its cached Craft directories are found.
+      CRAFT_TARGET: macos-clang-arm64
+      CRAFT_MASTER_LOCATION: ${{ github.workspace }}/CraftMaster
+      CRAFT_MASTER_CONFIG: ${{ github.workspace }}/craftmaster.ini
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: latest-stable
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: 3.12
+      - name: Install Homebrew dependencies
+        run: brew install homebrew/cask/inkscape create-dmg
+      # The "Tagscloud macOS" workflow, which has to pass before a release, sets up Craft and caches it.
+      - name: Restore cached Craft directories
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.CRAFT_MASTER_LOCATION }}
+            ${{ github.workspace }}/craft-clone
+            ${{ github.workspace }}/${{ env.CRAFT_TARGET }}
+          key: ${{ runner.os }}-craft-${{ hashFiles(env.CRAFT_MASTER_CONFIG) }}
+          fail-on-cache-miss: true
+      - name: Build the client
+        run: |
+          python "$CRAFT_MASTER_LOCATION/CraftMaster.py" --config "$CRAFT_MASTER_CONFIG" --target "$CRAFT_TARGET" -c \
+            --options nextcloud-client.srcDir="$GITHUB_WORKSPACE" \
+            --options nextcloud-client.buildFileProviderModule=False \
+            --options nextcloud-client.versionSuffix="$SUFFIX" \
+            nextcloud-client
+      - name: Complete the app bundle
+        run: |
+          set -euo pipefail
+          build="$GITHUB_WORKSPACE/$CRAFT_TARGET/build/nextcloud-client"
+          # Craft installs the bundle into the image directory; the -dbg image holds debug symbols.
+          app=$(find "$build" -maxdepth 2 -type d -name Tagscloud.app -path '*/image-*' ! -path '*-dbg/*' | head -n 1)
+          [ -n "$app" ] || { echo "::error::The built Tagscloud.app was not found."; exit 1; }
+          mkdir -p dmg-source
+          ditto "$app" dmg-source/Tagscloud.app
+          contents=dmg-source/Tagscloud.app/Contents
+          mkdir -p "$contents/Frameworks"
+
+          # macdeployqt runs while the client is linked and cannot resolve the client's own
+          # libraries then, so it does not copy them into the bundle. Copy every library a
+          # binary in the bundle loads through @rpath from the build directory.
+          binaries() { find "$contents" -type f \( -perm -u+x -o -name '*.dylib' \) | while IFS= read -r file; do file -b "$file" | grep -q Mach-O && echo "$file"; done; }
+          added=1
+          while [ "$added" = 1 ]; do
+            added=0
+            while IFS= read -r binary; do
+              for lib in $(otool -L "$binary" | awk '$1 ~ /^@rpath\/lib[^\/]*\.dylib$/ { sub("@rpath/", "", $1); print $1 }'); do
+                [ -e "$contents/Frameworks/$lib" ] && continue
+                [ -e "$build/work/build/bin/$lib" ] || { echo "::error::$lib, which $binary loads, is not in the build directory."; exit 1; }
+                cp -L "$build/work/build/bin/$lib" "$contents/Frameworks/$lib"
+                echo "Added $lib, which $binary loads."
+                added=1
+              done
+            done < <(binaries)
+          done
+
+          # Run paths into the build machine are of no use on other machines. Executables that
+          # macdeployqt did not process, such as tagscloudcmd, need the bundle's Frameworks.
+          rpaths() { otool -l "$1" | awk '/cmd LC_RPATH/ { getline; getline; print $2 }'; }
+          while IFS= read -r binary; do
+            for rpath in $(rpaths "$binary" | grep "^$GITHUB_WORKSPACE" || true); do
+              install_name_tool -delete_rpath "$rpath" "$binary"
+            done
+            if [ "$(dirname "$binary")" = "$contents/MacOS" ] && file -b "$binary" | grep -q executable \
+              && ! rpaths "$binary" | grep -qxF '@executable_path/../Frameworks'; then
+              install_name_tool -add_rpath '@executable_path/../Frameworks' "$binary"
+              echo "Added the Frameworks run path to $binary."
+            fi
+          done < <(binaries)
+      - name: Sign the app bundle ad hoc
+        run: |
+          set -euo pipefail
+          # Without an Apple team ID, the bundle is signed ad hoc and without entitlements, so the app runs outside the sandbox.
+          codesign --force --deep --sign - dmg-source/Tagscloud.app
+          codesign --verify --deep --strict --verbose=2 dmg-source/Tagscloud.app
+      - name: Check the version the app reports
+        run: |
+          set -euo pipefail
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' dmg-source/Tagscloud.app/Contents/Info.plist)
+          "dmg-source/Tagscloud.app/Contents/MacOS/$executable" --version | tee version.txt
+          grep -qxF "Tagscloud version $VERSION" version.txt
+          dmg-source/Tagscloud.app/Contents/MacOS/tagscloudcmd --version
+      - name: Create the disk image
+        run: |
+          set -euo pipefail
+          mkdir dist
+          dmg="dist/Tagscloud-$VERSION.dmg"
+          arrange=(--volname Tagscloud --filesystem APFS --window-size 787 276 --icon Tagscloud.app 273 37 --app-drop-link 513 37 --hide-extension Tagscloud.app)
+          # Arranging the window needs Finder, which can fail on a runner; the disk image is usable without it.
+          if ! create-dmg "${arrange[@]}" "$dmg" dmg-source; then
+            rm -f "$dmg" dist/rw.*.dmg
+            create-dmg "${arrange[@]}" --skip-jenkins "$dmg" dmg-source
+          fi
+          hdiutil verify "$dmg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dmg
+          path: dist/Tagscloud-${{ needs.prepare.outputs.version }}.dmg
+          compression-level: 0 # the disk image is already compressed
+
+  release:
+    name: Create the release
+    needs: [prepare, ci-linux, ci-macos, appimage, appimage-smoke-test, macos]
+    if: ${{ !inputs.dry-run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      UPSTREAM: ${{ needs.prepare.outputs.upstream }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-appimage
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dmg
+          path: dist
+      - name: Write checksums and release notes
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          git fetch --no-tags https://github.com/nextcloud/desktop.git "refs/tags/v$UPSTREAM:refs/tags/upstream-v$UPSTREAM"
+          {
+            echo "Tagscloud $VERSION is based on the Nextcloud desktop client $UPSTREAM and adds tag synchronization."
+            echo
+            echo "Tagscloud is an unofficial fork of the [Nextcloud desktop client](https://github.com/nextcloud/desktop). It is not provided or supported by Nextcloud GmbH."
+            echo
+            echo "## Downloads"
+            echo
+            echo "- **Linux:** \`Tagscloud-$VERSION-x86_64.AppImage\`. Make it executable, then start it."
+            echo "- **macOS on Apple silicon:** \`Tagscloud-$VERSION.dmg\`. Drag Tagscloud to Applications. The app is not notarized: on its first start, open it with right-click → Open, or allow it under System Settings → Privacy & Security."
+            echo
+            echo "\`SHA256SUMS.txt\` holds the checksums of both files."
+            echo
+            echo "## Changes from the Nextcloud desktop client $UPSTREAM"
+            echo
+            git log --reverse --format='- %s' "upstream-v$UPSTREAM..$GITHUB_SHA"
+          } > notes.md
+          cat notes.md
+      - name: Create the tag and the release
+        run: |
+          gh release create "v$VERSION" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Tagscloud $VERSION" \
+            --notes-file notes.md
