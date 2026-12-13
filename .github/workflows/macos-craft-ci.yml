@@ -10,6 +10,8 @@ on:
     branches:
       - stable
       - 'ci/**'
+  # The weekly upstream check starts it on the branches it pushes.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
