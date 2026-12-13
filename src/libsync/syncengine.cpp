@@ -592,6 +592,13 @@ void SyncEngine::startSync()
     // This creates the DB if it does not exist yet.
     if (!_journal->open()) {
         qCWarning(lcEngine) << "No way to create a sync journal!";
+        if (_journal->isLockedByAnotherConnection()) {
+            Q_EMIT syncError(tr("The local sync database is in use by another program, probably another desktop client that syncs the same folder. "
+                                "Quit it, then sync again."),
+                             ErrorCategory::GenericError);
+            finalize(false);
+            return;
+        }
         Q_EMIT syncError(tr("Unable to open or create the local sync database. Make sure you have write access in the sync folder."), ErrorCategory::GenericError);
         finalize(false);
         return;

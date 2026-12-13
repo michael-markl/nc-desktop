@@ -2476,6 +2476,35 @@ private Q_SLOTS:
         QCOMPARE(directoryItem, nullptr);
     }
 
+    // While another client holds the journal, the sync stops with a message naming the cause
+    // and resumes once the other client lets go.
+    void testSyncStopsWhileAnotherClientHoldsTheJournal()
+    {
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        QVERIFY(fakeFolder.syncOnce());
+        const auto journalPath = fakeFolder.syncJournal().databaseFilePath();
+        fakeFolder.syncJournal().close();
+        fakeFolder.remoteModifier().insert(u"A/new"_s);
+        {
+            // A client that has synced has written to the journal, which holds the lock.
+            OCC::SyncJournalDb otherClient(journalPath);
+            OCC::SyncJournalFileRecord record;
+            QVERIFY(otherClient.getFileRecord(QByteArrayLiteral("A/a1"), &record));
+            QVERIFY(record.isValid());
+            QVERIFY(otherClient.setFileRecord(record));
+
+            QSignalSpy errorSpy(&fakeFolder.syncEngine(), &OCC::SyncEngine::syncError);
+            QVERIFY(!fakeFolder.syncOnce());
+            QCOMPARE(errorSpy.size(), 1);
+            QVERIFY(errorSpy[0][0].toString().contains(u"in use by another program"_s));
+            QVERIFY(!fakeFolder.currentLocalState().find(u"A/new"_s));
+        }
+
+        QVERIFY(fakeFolder.syncOnce());
+        QVERIFY(fakeFolder.currentLocalState().find(u"A/new"_s));
+        QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
+    }
+
     void testUploadWhileFileIsChanging()
     {
         // While files are still being copied/saved it is possible that the sync

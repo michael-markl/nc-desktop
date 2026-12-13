@@ -245,6 +245,12 @@ public:
     /** Returns whether the db is currently opened. */
     bool isOpen();
 
+    /**
+     * Whether the last attempt to open the database failed because another connection holds
+     * a lock on it, typically another desktop client syncing the same folder.
+     */
+    bool isLockedByAnotherConnection();
+
     /** Close the database */
     void close();
 
