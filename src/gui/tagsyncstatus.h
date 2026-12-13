@@ -16,7 +16,7 @@ namespace OCC
 {
 
 /**
- * @brief The state of personal tag synchronization for one account, combined from its sync folders.
+ * @brief The state of tag synchronization for one account, combined from its sync folders.
  *
  * Each sync folder reports the result of its latest run; the status shows the newest run and
  * whether any folder's latest run had problems.
@@ -27,7 +27,7 @@ class TagSyncStatus : public QObject
 
 public:
     enum class State {
-        /// The server has no compatible personal tags app, or this computer cannot store local tags.
+        /// The server has neither a compatible personal tags app nor system tags sync app, or this computer cannot store local tags.
         Unavailable,
         /// The user turned synchronization off for the account.
         Disabled,
@@ -44,8 +44,12 @@ public:
 
     [[nodiscard]] State state() const;
 
-    /// Whether the account can synchronize personal tags on this computer, enabled or not.
+    /// Whether the account can synchronize some kind of tags on this computer, enabled or not.
     [[nodiscard]] bool isAvailable() const;
+    [[nodiscard]] bool personalTagsAvailable() const;
+    [[nodiscard]] bool sharedTagsAvailable() const;
+    /// Whether hidden system tags can be synchronized: only for admins.
+    [[nodiscard]] bool hiddenTagsAvailable() const;
 
     /// A short description of the state for the account settings.
     [[nodiscard]] QString text() const;

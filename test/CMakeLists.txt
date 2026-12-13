@@ -16,6 +16,7 @@ add_library(testutils
   STATIC
   syncenginetestutils.cpp
   fakepersonaltagsserver.cpp
+  fakesystemtagsserver.cpp
   pushnotificationstestutils.cpp
   themeutils.cpp
   testhelper.cpp
@@ -50,6 +51,7 @@ nextcloud_add_test(OwnSql)
 nextcloud_add_test(SyncJournalDB)
 nextcloud_add_test(SyncFileItem)
 nextcloud_add_test(FileTags)
+nextcloud_add_test(TagSyncPlanner)
 nextcloud_add_test(ProgressDispatcher)
 nextcloud_add_test(ConcatUrl)
 nextcloud_add_test(Cookies)
@@ -78,6 +80,7 @@ nextcloud_add_test(SyncMove)
 nextcloud_add_test(SyncDelete)
 nextcloud_add_test(SyncConflict)
 nextcloud_add_test(SyncPersonalTags)
+nextcloud_add_test(SyncSystemTags)
 nextcloud_add_test(SyncFileStatusTracker)
 nextcloud_add_test(Download)
 nextcloud_add_test(ChunkingNg)
