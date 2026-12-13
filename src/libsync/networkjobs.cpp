@@ -15,6 +15,7 @@
 #include "creds/httpcredentials.h"
 #include "configfile.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLoggingCategory>
 #include <QNetworkRequest>
@@ -201,6 +202,45 @@ static QString readContentsAsString(QXmlStreamReader &reader)
     return result;
 }
 
+// Reads the <nc:system-tag> children of <nc:system-tags> into a JSON array, keeping their attributes.
+static QString readSystemTagsAsJson(QXmlStreamReader &reader)
+{
+    static const auto ownCloudNamespace = u"http://owncloud.org/ns"_s;
+    auto tags = QJsonArray{};
+    while (!reader.atEnd()) {
+        const auto type = reader.readNext();
+        if (type == QXmlStreamReader::EndElement && reader.name() == "system-tags"_L1) {
+            break;
+        }
+        if (type == QXmlStreamReader::StartElement && reader.name() == "system-tag"_L1) {
+            const auto attributes = reader.attributes();
+            const auto id = attributes.value(ownCloudNamespace, u"id"_s).toString();
+            const auto userVisible = attributes.value(ownCloudNamespace, u"user-visible"_s) != "false"_L1;
+            const auto canAssign = attributes.value(ownCloudNamespace, u"can-assign"_s) != "false"_L1;
+            tags.append(QJsonObject{
+                {u"id"_s, id},
+                {u"name"_s, reader.readElementText()},
+                {u"userVisible"_s, userVisible},
+                {u"canAssign"_s, canAssign},
+            });
+        }
+    }
+    return QString::fromUtf8(QJsonDocument(tags).toJson(QJsonDocument::Compact));
+}
+
+static RemoteSystemTags systemTagsFromJson(const QString &json)
+{
+    auto tags = RemoteSystemTags{};
+    const auto array = QJsonDocument::fromJson(json.toUtf8()).array();
+    for (const auto &value : array) {
+        const auto object = value.toObject();
+        tags.append({object.value("id"_L1).toString(),
+                     object.value("name"_L1).toString(),
+                     object.value("userVisible"_L1).toBool(true),
+                     object.value("canAssign"_L1).toBool(true)});
+    }
+    return tags;
+}
 
 LsColXMLParser::LsColXMLParser() = default;
 
@@ -256,7 +296,8 @@ bool LsColXMLParser::parse(const QByteArray &xml, QHash<QString, ExtraFolderInfo
 
         if (type == QXmlStreamReader::StartElement && insidePropstat && insideProp) {
             // All those elements are properties
-            QString propertyContent = readContentsAsString(reader);
+            QString propertyContent =
+                name == "system-tags"_L1 && reader.namespaceUri() == "http://nextcloud.org/ns"_L1 ? readSystemTagsAsJson(reader) : readContentsAsString(reader);
             if (name == QLatin1String("resourcetype") && propertyContent.contains("collection")) {
                 folders.append(currentHref);
             } else if (name == QLatin1String("size")) {
@@ -426,6 +467,12 @@ void LsColJob::propertyMapToRemoteInfo(const QMap<QString, QString> &map, Remote
             }
         } else if (property == "is-encrypted"_L1 && value == "1"_L1) {
             result._isE2eEncrypted = true;
+        } else if (property == "system-tags"_L1) {
+            result.systemTags = systemTagsFromJson(value);
+        } else if (property == "systemtags-etag"_L1) {
+            result.systemTagsEtag = value.toUtf8();
+        } else if (property == "hidden-systemtags-etag"_L1) {
+            result.hiddenSystemTagsEtag = value.toUtf8();
         } else if (property == "lock"_L1) {
             result.locked = (value == "1"_L1 ? SyncFileItem::LockStatus::LockedItem : SyncFileItem::LockStatus::UnlockedItem);
         }
