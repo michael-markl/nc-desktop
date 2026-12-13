@@ -6,6 +6,10 @@ name: macOS CI
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review, closed]
+  push:
+    branches:
+      - stable
+      - 'ci/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -102,7 +106,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        buildFileProviderModule: ["True", "False"]
+        # The File Provider module needs an Apple team ID to be signed with, which the fork does not have.
+        buildFileProviderModule: ["False"]
     uses: ./.github/workflows/macos-build-and-test.yml
     with:
       CRAFT_TARGET: ${{ needs.setup_craft.outputs.CRAFT_TARGET }}

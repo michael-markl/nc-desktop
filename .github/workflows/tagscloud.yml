@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+name: Tagscloud build
+on:
+  push:
+    branches:
+      - stable
+      - 'ci/**'
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, branch or tag to build, for example a single commit of the patch series
+        required: false
+        default: ''
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Linux build and tests
+    runs-on: ubuntu-latest
+    container: ghcr.io/nextcloud/continuous-integration-client-qt6:client-sid-6.10.2-4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Configure and compile
+        run: |
+          mkdir build
+          cd build
+          cmake .. -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Debug -DQT_MAJOR_VERSION=6 -DQUICK_COMPILER=ON -DBUILD_UPDATER=ON -DBUILD_TESTING=1 -DCMAKE_CXX_FLAGS=-Werror
+          ninja
+      - name: Prepare test user
+        run: |
+          useradd -m -s /bin/bash test
+          chown -R test:test build
+      - name: Run tag tests
+        run: su -c 'cd build && xvfb-run ctest --output-on-failure -R "FileTags|TagSyncPlanner|SyncPersonalTags|SyncSystemTags|TagSyncStatus|XmlParse|SyncJournalDB|Capabilities|PushNotifications|AccountSettings|AccountManager"' test
+      - name: Run all tests
+        run: su -c 'cd build && xvfb-run ctest --output-on-failure' test
+
+  appimage:
+    name: Linux AppImage
+    runs-on: ubuntu-latest
+    container: ghcr.io/nextcloud/continuous-integration-client-appimage-qt6:client-appimage-el9-6.11.2-5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Configure, compile and package
+        id: build-appimage
+        run: |
+          BUILDNR=${GITHUB_RUN_ID} VERSION_SUFFIX=tagscloud BUILD_UPDATER=OFF DESKTOP_CLIENT_ROOT=`pwd` EXECUTABLE_NAME=nextcloud QT_BASE_DIR=/root/linux-gcc-x86_64 /bin/bash -c "./admin/linux/build-appimage.sh"
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tagscloud-appimage
+          path: ${{ steps.build-appimage.outputs.APPIMAGE_NAME }}
+          compression-level: 0 # squashfs is already compressed
