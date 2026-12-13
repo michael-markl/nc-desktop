@@ -16,6 +16,7 @@
 #include "configfile.h"
 #include "logger.h"
 #include "filesystem.h"
+#include "version.h"
 
 using namespace Qt::StringLiterals;
 
@@ -74,6 +75,59 @@ private Q_SLOTS:
         QFETCH(bool, allowed);
 
         QCOMPARE(Updater::updateCheckAllowed(userInitiated, skipUpdateCheck, autoUpdateCheck), allowed);
+    }
+
+    void testPassiveNotifierReadsTheTagscloudFeed_data()
+    {
+        QTest::addColumn<int>("buildOffset");
+        QTest::addColumn<int>("expectedState");
+
+        QTest::newRow("release with a higher build number") << 1 << int(OCUpdater::UpdateOnlyAvailableThroughSystem);
+        QTest::newRow("the running release") << 0 << int(OCUpdater::UpToDate);
+    }
+
+    // A Tagscloud release X.Y.Z-tagscloud.N is built with build number N, and the Linux feed
+    // that admin/tagscloud/update_feed.py writes announces it as X.Y.Z.N. The Linux client
+    // must tell the user about a newer release even if its upstream version is the same.
+    void testPassiveNotifierReadsTheTagscloudFeed()
+    {
+        QFETCH(int, buildOffset);
+        QFETCH(int, expectedState);
+
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        QVERIFY(ConfigFile::setConfDir(tempDir.path()));
+
+        QFile example(QString::fromUtf8(TAGSCLOUD_LINUX_UPDATE_FEED));
+        QVERIFY(example.open(QIODevice::ReadOnly));
+        auto feed = QString::fromUtf8(example.readAll());
+        const auto announcedVersion =
+            u"%1.%2.%3.%4"_s.arg(MIRALL_VERSION_MAJOR).arg(MIRALL_VERSION_MINOR).arg(MIRALL_VERSION_PATCH).arg(MIRALL_VERSION_BUILD + buildOffset);
+        const QRegularExpression versionElement(u"<version>[^<]*</version>"_s);
+        QCOMPARE(feed.count(versionElement), 1);
+        feed.replace(versionElement, u"<version>%1</version>"_s.arg(announcedVersion));
+
+        const auto feedPath = tempDir.filePath(u"linux.xml"_s);
+        QFile feedFile(feedPath);
+        QVERIFY(feedFile.open(QIODevice::WriteOnly));
+        QVERIFY(feedFile.write(feed.toUtf8()) > 0);
+        feedFile.close();
+
+        PassiveUpdateNotifier notifier(QUrl::fromLocalFile(feedPath));
+        QSignalSpy announcementSpy(&notifier, &OCUpdater::newUpdateAvailable);
+        notifier.checkForUpdate();
+        QTRY_COMPARE(notifier.downloadState(), expectedState);
+
+        if (expectedState == OCUpdater::UpdateOnlyAvailableThroughSystem) {
+            QCOMPARE(announcementSpy.size(), 1);
+            const auto releasePage = u"https://github.com/michael-markl/tagscloud-desktop/releases/tag/v35.0.5-tagscloud.2"_s;
+            QCOMPARE(announcementSpy.at(0).at(2).toUrl(), QUrl(releasePage));
+            const auto message = announcementSpy.at(0).at(1).toString();
+            QVERIFY2(message.contains(u"Tagscloud 35.0.5-tagscloud.2"_s), qPrintable(message));
+            QVERIFY2(message.contains(releasePage), qPrintable(message));
+        } else {
+            QCOMPARE(announcementSpy.size(), 0);
+        }
     }
 
     // Reproduces #7009: on the first start of a newly installed version the

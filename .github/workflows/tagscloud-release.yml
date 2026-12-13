@@ -2,9 +2,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Releases Tagscloud from the stable branch: builds the Linux AppImage and the macOS disk image
-# with the given version, checks both, then creates the tag and the GitHub release. It also runs the
-# Linux and macOS CI on the commit itself, so it can start right after a merge; the release is only
-# created when CI passes.
+# with the given version, checks both, writes the update feeds, then creates the tag and the
+# GitHub release and publishes the feeds on GitHub Pages. It also runs the Linux and macOS CI on
+# the commit itself, so it can start right after a merge; the release is only created when CI passes.
+#
+# A release X.Y.Z-tagscloud.N is built with build number N: the updater compares versions as
+# X.Y.Z.BUILD, so it finds a newer release of the same upstream version.
 name: Tagscloud release
 
 on:
@@ -36,6 +39,7 @@ jobs:
     outputs:
       version: ${{ steps.check.outputs.version }}
       suffix: ${{ steps.check.outputs.suffix }}
+      build: ${{ steps.check.outputs.build }}
       upstream: ${{ steps.check.outputs.upstream }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,6 +61,10 @@ jobs:
             || fail "The version has to look like $upstream-tagscloud.1, not $VERSION."
           [ "${BASH_REMATCH[1]}" = "$upstream" ] || fail "The version has to start with the upstream version $upstream."
           suffix="-tagscloud.${BASH_REMATCH[2]}"
+          build="${BASH_REMATCH[2]}"
+
+          public_key=$(sed -nE 's/^ *set\( *APPLICATION_SPARKLE_PUBLIC_ED_KEY "([^"]*)".*/\1/p' NEXTCLOUD.cmake)
+          [ -n "$public_key" ] || fail "NEXTCLOUD.cmake sets no APPLICATION_SPARKLE_PUBLIC_ED_KEY, so the macOS app could not verify updates."
 
           if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
             fail "The tag v$VERSION exists already."
@@ -65,6 +73,7 @@ jobs:
           {
             echo "version=$VERSION"
             echo "suffix=$suffix"
+            echo "build=$build"
             echo "upstream=$upstream"
           } >> "$GITHUB_OUTPUT"
 
@@ -92,6 +101,7 @@ jobs:
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       SUFFIX: ${{ needs.prepare.outputs.suffix }}
+      BUILD: ${{ needs.prepare.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,7 +109,7 @@ jobs:
       - name: Configure, compile and package
         id: build-appimage
         run: |
-          BUILDNR=0 VERSION_SUFFIX="$SUFFIX" BUILD_UPDATER=OFF DESKTOP_CLIENT_ROOT=`pwd` APPNAME=Tagscloud EXECUTABLE_NAME=tagscloud QT_BASE_DIR=/root/linux-gcc-x86_64 /bin/bash -c "./admin/linux/build-appimage.sh"
+          BUILDNR="$BUILD" VERSION_SUFFIX="$SUFFIX" BUILD_UPDATER=ON DESKTOP_CLIENT_ROOT=`pwd` APPNAME=Tagscloud EXECUTABLE_NAME=tagscloud QT_BASE_DIR=/root/linux-gcc-x86_64 /bin/bash -c "./admin/linux/build-appimage.sh"
       - name: Name the AppImage after the release
         run: |
           mkdir dist
@@ -125,7 +135,7 @@ jobs:
       - uses: ./.github/actions/tagscloud-smoke-test
         with:
           appimage: dist/Tagscloud-${{ needs.prepare.outputs.version }}-x86_64.AppImage
-          expected-version: ${{ needs.prepare.outputs.version }}
+          expected-version: ${{ needs.prepare.outputs.version }} (build ${{ needs.prepare.outputs.build }})
           artifact-name: release-smoke-test
 
   macos:
@@ -136,6 +146,10 @@ jobs:
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       SUFFIX: ${{ needs.prepare.outputs.suffix }}
+      BUILD: ${{ needs.prepare.outputs.build }}
+      UPSTREAM: ${{ needs.prepare.outputs.upstream }}
+      SPARKLE_VERSION: 2.11.0
+      SPARKLE_SHA256: 34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e
       # The same values as in the "Tagscloud macOS" workflow, so that its cached Craft directories are found.
       CRAFT_TARGET: macos-clang-arm64
       CRAFT_MASTER_LOCATION: ${{ github.workspace }}/CraftMaster
@@ -164,12 +178,21 @@ jobs:
             ${{ github.workspace }}/${{ env.CRAFT_TARGET }}
           key: ${{ runner.os }}-craft-${{ hashFiles(env.CRAFT_MASTER_CONFIG) }}
           fail-on-cache-miss: true
+      - name: Download Sparkle
+        run: |
+          set -euo pipefail
+          curl -sSLf -o "$RUNNER_TEMP/Sparkle.tar.xz" "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz"
+          echo "$SPARKLE_SHA256  $RUNNER_TEMP/Sparkle.tar.xz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/sparkle"
+          tar -xJf "$RUNNER_TEMP/Sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
       - name: Build the client
         run: |
           python "$CRAFT_MASTER_LOCATION/CraftMaster.py" --config "$CRAFT_MASTER_CONFIG" --target "$CRAFT_TARGET" -c \
             --options nextcloud-client.srcDir="$GITHUB_WORKSPACE" \
             --options nextcloud-client.buildFileProviderModule=False \
             --options nextcloud-client.versionSuffix="$SUFFIX" \
+            --options nextcloud-client.sparkleLibPath="$RUNNER_TEMP/sparkle/Sparkle.framework" \
+            --options nextcloud-client.args="-DBUILD_UPDATER=ON -DMIRALL_VERSION_BUILD=$BUILD" \
             nextcloud-client
       - name: Complete the app bundle
         run: |
@@ -220,12 +243,20 @@ jobs:
           # Without an Apple team ID, the bundle is signed ad hoc and without entitlements, so the app runs outside the sandbox.
           codesign --force --deep --sign - dmg-source/Tagscloud.app
           codesign --verify --deep --strict --verbose=2 dmg-source/Tagscloud.app
-      - name: Check the version the app reports
+      - name: Check the version and the updater of the app
         run: |
           set -euo pipefail
-          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' dmg-source/Tagscloud.app/Contents/Info.plist)
+          fail() { echo "::error::$1"; exit 1; }
+          plist() { /usr/libexec/PlistBuddy -c "Print :$1" dmg-source/Tagscloud.app/Contents/Info.plist; }
+          executable=$(plist CFBundleExecutable)
           "dmg-source/Tagscloud.app/Contents/MacOS/$executable" --version | tee version.txt
-          grep -qxF "Tagscloud version $VERSION" version.txt
+          grep -qxF "Tagscloud version $VERSION (build $BUILD)" version.txt || fail "The app does not report version $VERSION (build $BUILD)."
+          # Sparkle compares this version with the one in the appcast.
+          [ "$(plist CFBundleVersion)" = "$UPSTREAM.$BUILD" ] || fail "CFBundleVersion is $(plist CFBundleVersion), not $UPSTREAM.$BUILD."
+          public_key=$(sed -nE 's/^ *set\( *APPLICATION_SPARKLE_PUBLIC_ED_KEY "([^"]*)".*/\1/p' NEXTCLOUD.cmake)
+          [ "$(plist SUPublicEDKey)" = "$public_key" ] || fail "The app carries the Sparkle key $(plist SUPublicEDKey), not $public_key."
+          [ -d dmg-source/Tagscloud.app/Contents/Frameworks/Sparkle.framework ] || fail "Sparkle.framework is not in the app."
+          otool -L "dmg-source/Tagscloud.app/Contents/MacOS/$executable" | grep -q '@rpath/Sparkle.framework/' || fail "The app does not load Sparkle."
           dmg-source/Tagscloud.app/Contents/MacOS/tagscloudcmd --version
       - name: Create the disk image
         run: |
@@ -245,9 +276,50 @@ jobs:
           path: dist/Tagscloud-${{ needs.prepare.outputs.version }}.dmg
           compression-level: 0 # the disk image is already compressed
 
+  update-feed:
+    name: Update feeds
+    needs: [prepare, macos]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Test the feed script
+        run: python3 -m unittest discover -s admin/tagscloud -v
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dmg
+          path: dist
+      - name: Write the update feeds
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$SPARKLE_ED_PRIVATE_KEY" ] || { echo "::error::The repository secret SPARKLE_ED_PRIVATE_KEY is not set, so the macOS update cannot be signed."; exit 1; }
+          umask 077
+          printf '%s\n' "$SPARKLE_ED_PRIVATE_KEY" > "$RUNNER_TEMP/sparkle.pem"
+          public_key=$(sed -nE 's/^ *set\( *APPLICATION_SPARKLE_PUBLIC_ED_KEY "([^"]*)".*/\1/p' NEXTCLOUD.cmake)
+          minimum_macos=$(sed -nE 's/^ *set\(CMAKE_OSX_DEPLOYMENT_TARGET "([0-9.]+)".*/\1/p' CMakeLists.txt)
+          [ -n "$minimum_macos" ] || { echo "::error::CMakeLists.txt sets no CMAKE_OSX_DEPLOYMENT_TARGET."; exit 1; }
+          python3 admin/tagscloud/update_feed.py \
+            --version "$VERSION" \
+            --repository "$GITHUB_REPOSITORY" \
+            --disk-image "dist/Tagscloud-$VERSION.dmg" \
+            --private-key "$RUNNER_TEMP/sparkle.pem" \
+            --public-key "$public_key" \
+            --minimum-macos "$minimum_macos" \
+            --output site
+          rm "$RUNNER_TEMP/sparkle.pem"
+          cat site/linux.xml site/appcast.xml
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
   release:
     name: Create the release
-    needs: [prepare, ci-linux, ci-macos, appimage, appimage-smoke-test, macos]
+    needs: [prepare, ci-linux, ci-macos, appimage, appimage-smoke-test, macos, update-feed]
     if: ${{ !inputs.dry-run }}
     runs-on: ubuntu-latest
     permissions:
@@ -297,3 +369,17 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Tagscloud $VERSION" \
             --notes-file notes.md
+
+  publish-update-feed:
+    name: Publish the update feeds
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
