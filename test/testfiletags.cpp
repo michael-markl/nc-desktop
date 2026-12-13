@@ -305,6 +305,26 @@ private Q_SLOTS:
         QVERIFY(!plan.changesRemote());
     }
 
+    void testTagProblems()
+    {
+        using TagProblem = PersonalTagReconciler::TagProblem;
+        QCOMPARE(PersonalTagReconciler::problemOf(u"two  spaces"_s), TagProblem::None);
+        QCOMPARE(PersonalTagReconciler::problemOf(QString(255, u'a')), TagProblem::None);
+        QCOMPARE(PersonalTagReconciler::problemOf(QString{}), TagProblem::Empty);
+        QCOMPARE(PersonalTagReconciler::problemOf(QString(256, u'a')), TagProblem::TooLong);
+        QCOMPARE(PersonalTagReconciler::problemOf(u"a\nb"_s), TagProblem::LineBreak);
+        QCOMPARE(PersonalTagReconciler::problemOf(u"a"_s + QChar::Null), TagProblem::LineBreak);
+        QCOMPARE(PersonalTagReconciler::problemOf(u"a,b"_s), TagProblem::Comma);
+        QCOMPARE(PersonalTagReconciler::problemOf(u"trail "_s), TagProblem::OuterWhitespace);
+        // The first problem found is reported.
+        QCOMPARE(PersonalTagReconciler::problemOf(u" a,b"_s), TagProblem::Comma);
+
+        // Only rejected tags stay local, sorted and in NFC.
+        QCOMPARE(PersonalTagReconciler::localOnlyTags({u"ok"_s, u"x,y"_s, u" lead"_s, u"x,y"_s}), (QStringList{u" lead"_s, u"x,y"_s}));
+        QCOMPARE(PersonalTagReconciler::localOnlyTags({u"ok"_s}), QStringList{});
+        QCOMPARE(PersonalTagReconciler::localOnlyTags({u"e\u0301,"_s}), QStringList{u"\u00e9,"_s});
+    }
+
     void testTagsNotStorableLocally()
     {
         const auto unstorable = u"unstorable"_s;

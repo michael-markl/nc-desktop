@@ -6,7 +6,9 @@
 #pragma once
 
 #include <QDateTime>
+#include <QMap>
 #include <QMetaType>
+#include <QStringList>
 
 namespace OCC
 {
@@ -24,10 +26,12 @@ struct PersonalTagSyncResult {
     int failedItems = 0;
     /// A request for the change feed or a tag lookup failed, so some changes were not seen.
     bool requestFailed = false;
+    /// Local tags the server would reject, each with the local paths of the files that have it; they are never sent.
+    QMap<QString, QStringList> localOnlyTags;
 
     [[nodiscard]] bool hasProblems() const
     {
-        return failedItems > 0 || requestFailed;
+        return failedItems > 0 || requestFailed || !localOnlyTags.isEmpty();
     }
 };
 

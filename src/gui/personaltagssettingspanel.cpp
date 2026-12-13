@@ -7,10 +7,13 @@
 
 #include "account.h"
 #include "accountmanager.h"
+#include "localonlytagsdialog.h"
 #include "personaltagsyncstatus.h"
 
 #include <QCheckBox>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
@@ -46,7 +49,15 @@ PersonalTagsSettingsPanel::PersonalTagsSettingsPanel(AccountPtr account, Persona
     _statusLabel->setWordWrap(true);
     layout->addWidget(_statusLabel);
 
+    _localOnlyTagsButton = new QPushButton(tr("Show tags that are not synchronized…"), this);
+    _localOnlyTagsButton->setObjectName(u"personalTagsLocalOnlyButton"_s);
+    auto *buttonLayout = new QHBoxLayout;
+    buttonLayout->addWidget(_localOnlyTagsButton);
+    buttonLayout->addStretch();
+    layout->addLayout(buttonLayout);
+
     connect(_enabledCheckBox, &QCheckBox::toggled, this, &PersonalTagsSettingsPanel::setSyncEnabled);
+    connect(_localOnlyTagsButton, &QPushButton::clicked, this, &PersonalTagsSettingsPanel::showLocalOnlyTags);
     if (_status) {
         connect(_status, &PersonalTagSyncStatus::changed, this, &PersonalTagsSettingsPanel::updateFromStatus);
     }
@@ -64,6 +75,17 @@ void PersonalTagsSettingsPanel::updateFromStatus()
     const QSignalBlocker blocker(_enabledCheckBox);
     _enabledCheckBox->setChecked(_account->syncPersonalTags());
     _statusLabel->setText(_status->text());
+    _localOnlyTagsButton->setVisible(!_status->localOnlyTags().isEmpty());
+}
+
+void PersonalTagsSettingsPanel::showLocalOnlyTags()
+{
+    if (!_status) {
+        return;
+    }
+    auto *dialog = new LocalOnlyTagsDialog(_status->localOnlyTags(), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
 }
 
 void PersonalTagsSettingsPanel::setSyncEnabled(bool enabled)

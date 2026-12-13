@@ -29,10 +29,13 @@
 
 #include "accountsettings.h"
 #include "filetags.h"
+#include "localonlytagsdialog.h"
 #include "personaltagsyncstatus.h"
 
 #include <QCheckBox>
+#include <QDir>
 #include <QLabel>
+#include <QTreeWidget>
 
 using namespace OCC;
 
@@ -329,6 +332,46 @@ private Q_SLOTS:
 
         account->setCapabilities({});
         QVERIFY(panel->isHidden());
+    }
+
+    void test_personalTagsPanelListsLocalOnlyTags()
+    {
+        if (!FileTags::isLocalStorageSupported()) {
+            QSKIP("Local tags cannot be stored on this platform");
+        }
+        auto account = accountWithFakeNetworkAccessManager();
+        account->setCapabilities({{QStringLiteral("personal_tags"), QVariantMap{{QStringLiteral("api-version"), 1}}}});
+        auto accountState = FakeAccountState(account);
+        AccountSettings settings(&accountState);
+
+        const auto button = settings.findChild<QPushButton *>(QStringLiteral("personalTagsLocalOnlyButton"));
+        QVERIFY(button);
+        QVERIFY(button->isHidden());
+
+        auto result = PersonalTagSyncResult{};
+        result.finishedAt = QDateTime::currentDateTimeUtc();
+        result.localOnlyTags = {{QStringLiteral("a,b"), {QStringLiteral("/sync/one.txt"), QStringLiteral("/sync/two.txt")}},
+                                {QStringLiteral("trail "), {QStringLiteral("/sync/one.txt")}}};
+        accountState.personalTagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
+        QVERIFY(!button->isHidden());
+
+        button->click();
+        const auto tree = settings.findChild<QTreeWidget *>(QStringLiteral("localOnlyTagsTree"));
+        QVERIFY(tree);
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        const auto *comma = tree->topLevelItem(0);
+        QCOMPARE(comma->text(0), QStringLiteral("a,b"));
+        QCOMPARE(comma->text(1), LocalOnlyTagsDialog::reasonText(PersonalTagReconciler::TagProblem::Comma));
+        QCOMPARE(comma->childCount(), 2);
+        QCOMPARE(comma->child(0)->text(0), QDir::toNativeSeparators(QStringLiteral("/sync/one.txt")));
+        QCOMPARE(comma->child(1)->text(0), QDir::toNativeSeparators(QStringLiteral("/sync/two.txt")));
+        QCOMPARE(tree->topLevelItem(1)->text(1), LocalOnlyTagsDialog::reasonText(PersonalTagReconciler::TagProblem::OuterWhitespace));
+        tree->window()->close();
+
+        // Once the tags are gone, the button is hidden again.
+        result.localOnlyTags.clear();
+        accountState.personalTagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
+        QVERIFY(button->isHidden());
     }
 
     void test_accountShortcutButtonsEmitAccountSpecificRequests()

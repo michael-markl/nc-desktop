@@ -129,6 +129,51 @@ private Q_SLOTS:
         QCOMPARE(storedRecord._folderQuota.bytesUsed, 100);
     }
 
+    void testFileLocalOnlyTags()
+    {
+        const auto path = "tagged/local-only.txt"_ba;
+        SyncJournalFileRecord record;
+        record._path = path;
+        record._modtime = dropMsecs(QDateTime::currentDateTime());
+        record._type = ItemTypeFile;
+        record._etag = "e1";
+        record._fileId = "localonly";
+        QVERIFY(_db.setFileRecord(record));
+
+        SyncJournalFileRecord storedRecord;
+        QVERIFY(_db.getFileRecord(path, &storedRecord));
+        QVERIFY(storedRecord._localOnlyTags.isEmpty());
+
+        const auto tags = QStringList{u"a,b"_s, u"trail "_s};
+        QVERIFY(_db.setFileLocalOnlyTags(QString::fromUtf8(path), tags));
+        QVERIFY(_db.getFileRecord(path, &storedRecord));
+        QCOMPARE(storedRecord._localOnlyTags, tags);
+
+        // setFileRecord() replaces the row but keeps them, whatever the record holds.
+        record._etag = "e2";
+        record._localOnlyTags = QStringList{u"stale"_s};
+        QVERIFY(_db.setFileRecord(record));
+        QVERIFY(_db.getFileRecord(path, &storedRecord));
+        QCOMPARE(storedRecord._localOnlyTags, tags);
+
+        auto listed = QMap<QString, QStringList>{};
+        QVERIFY(_db.getLocalOnlyTags([&listed](const QString &listedPath, const QStringList &listedTags) {
+            listed.insert(listedPath, listedTags);
+        }));
+        QCOMPARE(listed, (QMap<QString, QStringList>{{QString::fromUtf8(path), tags}}));
+
+        // An empty list removes the entry.
+        QVERIFY(_db.setFileLocalOnlyTags(QString::fromUtf8(path), {}));
+        QVERIFY(_db.getFileRecord(path, &storedRecord));
+        QVERIFY(storedRecord._localOnlyTags.isEmpty());
+        listed.clear();
+        QVERIFY(_db.getLocalOnlyTags([&listed](const QString &listedPath, const QStringList &listedTags) {
+            listed.insert(listedPath, listedTags);
+        }));
+        QVERIFY(listed.isEmpty());
+        QVERIFY(_db.deleteFileRecord(QString::fromUtf8(path)));
+    }
+
     void testFileTagBase()
     {
         const auto path = "tagged/file.txt"_ba;

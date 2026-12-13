@@ -29,6 +29,19 @@ class OWNCLOUDSYNC_EXPORT PersonalTagReconciler
 public:
     using StorablePredicate = std::function<bool(const QString &)>;
 
+    /// Why the server would reject a tag.
+    enum class TagProblem {
+        None,
+        Empty,
+        /// Longer than 255 bytes of UTF-8 in NFC.
+        TooLong,
+        /// Contains a line break or NUL.
+        LineBreak,
+        Comma,
+        /// Starts or ends with whitespace.
+        OuterWhitespace,
+    };
+
     struct Input {
         /// The tags both sides last agreed on; std::nullopt if they never did.
         std::optional<QStringList> base;
@@ -58,9 +71,15 @@ public:
         }
     };
 
+    /// Why the server would reject @p tag, or TagProblem::None if it accepts it.
+    [[nodiscard]] static TagProblem problemOf(const QString &tag);
+
     /// Whether the server accepts @p tag: not empty, at most 255 bytes of UTF-8 in NFC, no line breaks, NUL or commas,
     /// and no whitespace at the start or end.
     [[nodiscard]] static bool isManageable(const QString &tag);
+
+    /// The tags of @p localTags the server would reject, which stay local; sorted, without duplicates.
+    [[nodiscard]] static QStringList localOnlyTags(const QStringList &localTags);
 
     /// Whether the known sides differ from the base; a side that is std::nullopt was not observed.
     [[nodiscard]] static bool needsReconcile(const std::optional<QStringList> &base,

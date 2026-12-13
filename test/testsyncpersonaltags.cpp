@@ -421,6 +421,52 @@ private Q_SLOTS:
         QCOMPARE(server.patchBodies.size(), patches);
     }
 
+    void testLocalOnlyTagsAreReported()
+    {
+        // Longer than the server's 255 bytes, but storable on every platform with local tags.
+        const auto tooLong = QString(300, u'x');
+        if (!FileTags::isStorableLocally(tooLong)) {
+            QSKIP("Local tags cannot be stored on this platform");
+        }
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        FakePersonalTagsServer server;
+        setUp(fakeFolder, server);
+        QSignalSpy spy(&fakeFolder.syncEngine(), &SyncEngine::personalTagSyncFinished);
+        const auto lastResult = [&spy] {
+            return spy.constLast().constFirst().value<PersonalTagSyncResult>();
+        };
+        const auto localPath = [&fakeFolder](const QString &path) {
+            return fakeFolder.localPath() + path;
+        };
+
+        setLocalTags(fakeFolder, u"A/a1"_s, {tooLong, u"plain"_s});
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(server.tags(fileId(fakeFolder, u"A/a1"_s)), QStringList{u"plain"_s});
+        QCOMPARE(lastResult().localOnlyTags, (QMap<QString, QStringList>{{tooLong, {localPath(u"A/a1"_s)}}}));
+        QVERIFY(lastResult().hasProblems());
+
+        // Still reported by a run that does not look at the file.
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(lastResult().localOnlyTags, (QMap<QString, QStringList>{{tooLong, {localPath(u"A/a1"_s)}}}));
+
+        // A rejected tag added on its own is noticed, and nothing is sent for it.
+        const auto patches = server.patchBodies.size();
+        setLocalTags(fakeFolder, u"A/a2"_s, {tooLong});
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(lastResult().localOnlyTags, (QMap<QString, QStringList>{{tooLong, {localPath(u"A/a1"_s), localPath(u"A/a2"_s)}}}));
+        QCOMPARE(server.patchBodies.size(), patches);
+
+        // Removing it locally, or deleting the file, ends the report.
+        setLocalTags(fakeFolder, u"A/a1"_s, {u"plain"_s});
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(lastResult().localOnlyTags, (QMap<QString, QStringList>{{tooLong, {localPath(u"A/a2"_s)}}}));
+        fakeFolder.localModifier().remove(u"A/a2"_s);
+        QVERIFY(fakeFolder.syncOnce());
+        QVERIFY(lastResult().localOnlyTags.isEmpty());
+        QVERIFY(!lastResult().hasProblems());
+        QCOMPARE(server.tags(fileId(fakeFolder, u"A/a1"_s)), QStringList{u"plain"_s});
+    }
+
     void testDownloadKeepsLocalTags()
     {
         FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};

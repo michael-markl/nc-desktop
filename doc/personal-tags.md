@@ -71,9 +71,10 @@ A tag is *manageable* when the server accepts it (see above). A local tag that i
 The metadata database of each sync folder keeps:
 
 - the **tag base** of each file in the `tagList` column of the `metadata` table: the tags both sides last agreed on. `NULL` means there is no agreed set yet, which is the state after an upgrade, for new files, and after a rename or move. An empty string means both sides agreed on "no tags". Otherwise it holds the sorted tag names joined with `\n`.
+- the **local-only tags** of each file in the `localOnlyTags` column: its local tags the server would reject, joined with `\n`, or `NULL` if there are none.
 - the **feed revision** the folder is synchronized to, under the key `personalTagsRevision` in the key-value store. 0 or no value means the folder never completed a feed.
 
-Only tag synchronization writes the base, through `SyncJournalDb::setFileTagBase()`. `SyncJournalDb::setFileRecord()` replaces the whole row for other reasons (an upload, a download, a metadata update) and copies the stored base into the new row instead of taking it from the in-memory record. A propagation step therefore cannot overwrite a newer base with an older value.
+Only tag synchronization writes the base and the local-only tags, through `SyncJournalDb::setFileTagBase()` and `SyncJournalDb::setFileLocalOnlyTags()`. `SyncJournalDb::setFileRecord()` replaces the whole row for other reasons (an upload, a download, a metadata update) and copies both stored columns into the new row instead of taking them from the in-memory record. A propagation step therefore cannot overwrite a newer base with an older value.
 
 The feed reports numeric file IDs. The job turns one into the `oc:id` the journal stores (the ID padded to eight digits, followed by the server's instance ID) and finds its records with `SyncJournalDb::getFileRecordsByFileId()`. The sync engine takes the instance ID from the root folder's `oc:id` in each sync run's listing; without it, the job ignores the feed for that run and keeps the stored revision.
 
@@ -120,6 +121,8 @@ Sending additions and removals instead of the whole list means that a change by 
 Each account's settings page has a "Personal tags" panel (`PersonalTagsSettingsPanel`), shown only while the account can synchronize personal tags on this computer. Its checkbox turns synchronization on or off for that account only. Turning it on schedules a sync with a full local discovery, because local tags are not read while it is off.
 
 Below the checkbox, the panel shows the account's `PersonalTagSyncStatus`. Every run of `PersonalTagSyncJob` reports a `PersonalTagSyncResult` (files changed locally and on the server, files that failed, and whether a feed or lookup request failed), which the sync engine emits as `personalTagSyncFinished`. The status keeps the latest result of each of the account's sync folders and shows the time of the newest run, the number of files changed in the latest runs, and a warning while any folder's latest run had problems. Changing the setting clears the results.
+
+Local tags the server would reject stay local (see "Local side"), and the user is told about them. When the job reads a file's local tags, it stores the rejected ones in the journal's `localOnlyTags` column; discovery also queues a file whose rejected tags differ from the stored ones, so adding only such a tag is noticed. At the end of every run, the job reports all of the folder's stored local-only tags with the files that have them. The status counts them, the panel then shows a button that opens `LocalOnlyTagsDialog`, which lists each tag with the reason the server rejects it (`PersonalTagReconciler::problemOf()`) and the files that have it; activating a file shows it in the file manager.
 
 ### Noticing local changes
 
@@ -186,10 +189,10 @@ The tests check each of these:
 
 ## Tests
 
-- `test/testfiletags.cpp` covers the reconcile rules (every row of the table, unknown base, tags that are not manageable or not storable locally, the lost-tags guard, base updates after partial failure, and an exhaustive check of the invariants for every combination of three tags), the Linux and macOS attribute encodings including color preservation, and real `user.xdg.tags` reads and writes on Linux.
-- `test/testsyncpersonaltags.cpp` runs whole sync runs against `FakePersonalTagsServer`, an in-memory version of the app's API: local and remote additions and removals without ETag changes, concurrent changes, feed paging, a purged feed, failed feed, lookup and `PATCH` requests, inaccessible files, a sync folder below the server root, directories, downloads that keep local tags, local tags with outer whitespace that stay local (where they can be stored), the change probe, and the switched-off case.
+- `test/testfiletags.cpp` covers the reconcile rules (every row of the table, unknown base, tags that are not manageable and why, or not storable locally, the lost-tags guard, base updates after partial failure, and an exhaustive check of the invariants for every combination of three tags), the Linux and macOS attribute encodings including color preservation, and real `user.xdg.tags` reads and writes on Linux.
+- `test/testsyncpersonaltags.cpp` runs whole sync runs against `FakePersonalTagsServer`, an in-memory version of the app's API: local and remote additions and removals without ETag changes, concurrent changes, feed paging, a purged feed, failed feed, lookup and `PATCH` requests, inaccessible files, a sync folder below the server root, directories, downloads that keep local tags, local tags with outer whitespace that stay local (where they can be stored), reporting local-only tags, the change probe, and the switched-off case.
 - `test/testcapabilities.cpp` and `test/testpushnotifications.cpp` cover the capability and the push message.
-- `test/testpersonaltagsyncstatus.cpp` covers the status states and texts; `test/testaccountsettings.cpp` the panel's visibility, checkbox and status; `test/testaccountmanager.cpp` saving and restoring the per-account setting.
+- `test/testpersonaltagsyncstatus.cpp` covers the status states and texts, including local-only tags; `test/testaccountsettings.cpp` the panel's visibility, checkbox, status and the list of local-only tags; `test/testaccountmanager.cpp` saving and restoring the per-account setting.
 
 ## Validating on a live server
 

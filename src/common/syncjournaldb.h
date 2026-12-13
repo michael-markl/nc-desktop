@@ -76,6 +76,10 @@ public:
      * This is the only way to change the tag base: setFileRecord() keeps the stored value.
      */
     [[nodiscard]] bool setFileTagBase(const QString &filename, const std::optional<QStringList> &tags);
+    /// Stores the local tags of @p filename that are not synchronized because the server would reject them.
+    [[nodiscard]] bool setFileLocalOnlyTags(const QString &filename, const QStringList &tags);
+    /// Calls @p rowCallback for every item that has local-only tags.
+    [[nodiscard]] bool getLocalOnlyTags(const std::function<void(const QString &path, const QStringList &tags)> &rowCallback);
     [[nodiscard]] bool updateFileRecordChecksum(
         const QString &filename,
         const QByteArray &contentChecksum,

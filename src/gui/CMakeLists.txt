@@ -122,6 +122,8 @@ set(client_SRCS
     ignorelisteditor.cpp
     ignorelisttablewidget.h
     ignorelisttablewidget.cpp
+    localonlytagsdialog.h
+    localonlytagsdialog.cpp
     lockwatcher.h
     lockwatcher.cpp
     logbrowser.h
