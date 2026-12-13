@@ -12,6 +12,7 @@
 
 class QCheckBox;
 class QLabel;
+class QPushButton;
 
 namespace OCC
 {
@@ -33,11 +34,13 @@ public:
 private:
     void updateFromStatus();
     void setSyncEnabled(bool enabled);
+    void showLocalOnlyTags();
 
     AccountPtr _account;
     QPointer<TagSyncStatus> _status;
     QCheckBox *_enabledCheckBox = nullptr;
     QLabel *_statusLabel = nullptr;
+    QPushButton *_localOnlyTagsButton = nullptr;
 };
 
 }

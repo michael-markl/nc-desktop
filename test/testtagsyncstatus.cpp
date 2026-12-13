@@ -125,6 +125,30 @@ private Q_SLOTS:
         QCOMPARE(changed.size(), signals_);
     }
 
+    void testCombinesLocalOnlyTags()
+    {
+        const auto account = Account::create();
+        account->setCapabilities(personalTagsCapabilities());
+        TagSyncStatus status(account);
+        QVERIFY(status.localOnlyTags().isEmpty());
+
+        auto first = resultAt(QTime(9, 30));
+        first.localOnlyTags = {{u"a,b"_s, {u"/one/z.txt"_s}}, {u"long"_s, {u"/one/a.txt"_s}}};
+        auto second = resultAt(QTime(9, 31));
+        second.localOnlyTags = {{u"a,b"_s, {u"/two/b.txt"_s}}};
+        status.setFolderResult(u"one"_s, first);
+        status.setFolderResult(u"two"_s, second);
+
+        QCOMPARE(status.state(), TagSyncStatus::State::Problems);
+        QCOMPARE(status.localOnlyTags(), (QMap<QString, QStringList>{{u"a,b"_s, {u"/one/z.txt"_s, u"/two/b.txt"_s}}, {u"long"_s, {u"/one/a.txt"_s}}}));
+        QVERIFY(status.text().contains(u"2 tag(s) are kept only on this computer because the server does not accept them."_s));
+
+        // Switched off, nothing is reported.
+        account->setSyncPersonalTags(false);
+        QVERIFY(status.localOnlyTags().isEmpty());
+        QVERIFY(!status.text().contains(u"kept only"_s));
+    }
+
     void testChangingTheSettingForgetsResults()
     {
         const auto account = Account::create();

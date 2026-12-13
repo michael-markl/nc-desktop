@@ -89,6 +89,7 @@ public:
     };
     FolderQuota _folderQuota;
     std::optional<QStringList> _tagBase; //!< Tags both sides last agreed on; std::nullopt if they never did.
+    QStringList _localOnlyTags; //!< Local tags that are not synchronized because the server would reject them.
 };
 
 QDebug& operator<<(QDebug &stream, const SyncJournalFileRecord::EncryptionStatus status);
