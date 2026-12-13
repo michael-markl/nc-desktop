@@ -1,0 +1,153 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Looks for a newer release of the Nextcloud desktop client every day. If there is one, rebases
+# the stable branch onto it in a test branch and starts CI there, or reports which files conflict.
+# The stable branch itself is not changed.
+name: Tagscloud upstream check
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      upstream-version:
+        description: Upstream version to rebase onto instead of the newest release, for example 35.0.6
+        required: false
+        type: string
+
+concurrency:
+  group: tagscloud-upstream-check
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check for a new upstream release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the test branch
+      actions: write # start CI on the test branch
+      issues: write # report, if the repository has issues
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM_URL: https://github.com/nextcloud/desktop.git
+      REQUESTED: ${{ inputs.upstream-version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: stable
+          fetch-depth: 0
+      - name: Find the upstream release
+        id: find
+        run: |
+          set -euo pipefail
+          part() { sed -nE "s/^set\(MIRALL_VERSION_$1 +([0-9]+)\).*/\1/p" VERSION.cmake; }
+          base="$(part MAJOR).$(part MINOR).$(part PATCH)"
+          if [ -n "$REQUESTED" ]; then
+            [[ "$REQUESTED" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$REQUESTED is no release version."; exit 1; }
+            target="$REQUESTED"
+          else
+            target=$(git ls-remote --tags --refs "$UPSTREAM_URL" 'refs/tags/v*' \
+              | sed -n 's|.*refs/tags/v||p' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          fi
+          echo "Stable is based on $base; the upstream release to check is $target."
+          if [ -z "$REQUESTED" ] && [ "$(printf '%s\n%s\n' "$base" "$target" | sort -V | tail -n 1)" = "$base" ]; then
+            echo "Stable is based on the newest upstream release, $base." >> "$GITHUB_STEP_SUMMARY"
+            echo "newer=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          {
+            echo "newer=true"
+            echo "base=$base"
+            echo "target=$target"
+            echo "branch=ci/upstream-v$target"
+          } >> "$GITHUB_OUTPUT"
+      - name: Rebase stable onto the upstream release
+        id: rebase
+        if: steps.find.outputs.newer == 'true'
+        env:
+          BASE: ${{ steps.find.outputs.base }}
+          TARGET: ${{ steps.find.outputs.target }}
+          BRANCH: ${{ steps.find.outputs.branch }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM_URL" "refs/tags/v$BASE:refs/tags/upstream-v$BASE" "refs/tags/v$TARGET:refs/tags/upstream-v$TARGET"
+          git checkout -B "$BRANCH" stable
+          if git rebase --onto "upstream-v$TARGET^{commit}" "upstream-v$BASE^{commit}" "$BRANCH" > rebase.log 2>&1; then
+            # The branch of an earlier run may hold the same result already; then nothing is new.
+            if git fetch --no-tags origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2> /dev/null \
+              && [ "$(git rev-parse "origin/$BRANCH^{tree}")" = "$(git rev-parse "HEAD^{tree}")" ]; then
+              echo "outcome=unchanged" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git push --force origin "HEAD:refs/heads/$BRANCH"
+            # Pushes with this workflow's token start no workflows, so start CI explicitly.
+            gh workflow run tagscloud.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+            gh workflow run tagscloud-macos.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+            echo "outcome=rebased" >> "$GITHUB_OUTPUT"
+          else
+            cat rebase.log
+            {
+              echo "commit=$(git log -1 --format=%s REBASE_HEAD)"
+              echo "files<<EOF"
+              git diff --name-only --diff-filter=U
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+            git rebase --abort
+            echo "outcome=conflict" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Report
+        if: steps.find.outputs.newer == 'true'
+        env:
+          BASE: ${{ steps.find.outputs.base }}
+          TARGET: ${{ steps.find.outputs.target }}
+          BRANCH: ${{ steps.find.outputs.branch }}
+          OUTCOME: ${{ steps.rebase.outputs.outcome }}
+          COMMIT: ${{ steps.rebase.outputs.commit }}
+          FILES: ${{ steps.rebase.outputs.files }}
+        run: |
+          set -euo pipefail
+          title="Upstream release v$TARGET"
+          server="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          {
+            echo "Stable is based on the Nextcloud desktop client $BASE; upstream has released $TARGET."
+            echo
+            case "$OUTCOME" in
+              rebased|unchanged)
+                echo "Stable rebases onto v$TARGET without conflicts: branch [\`$BRANCH\`]($server/tree/$BRANCH)."
+                if [ "$OUTCOME" = rebased ]; then
+                  echo "CI has been started on it: [Tagscloud build]($server/actions/workflows/tagscloud.yml?query=branch%3A$BRANCH), [Tagscloud macOS]($server/actions/workflows/tagscloud-macos.yml?query=branch%3A$BRANCH)."
+                else
+                  echo "The branch is unchanged since an earlier check, so CI has not been started again."
+                fi
+                echo
+                echo "Once CI passes, move stable to it and release."
+                ;;
+              conflict)
+                echo "Rebasing stable onto v$TARGET stops with conflicts in the commit \"$COMMIT\":"
+                echo
+                printf '%s\n' "$FILES" | sed 's/^/- `/; s/$/`/'
+                echo
+                echo "Rebase by hand: \`git rebase --onto v$TARGET v$BASE stable\`."
+                ;;
+            esac
+          } > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+          # A run with nothing new stays green; otherwise it fails, so that GitHub notifies about it.
+          [ "$OUTCOME" = unchanged ] && exit 0
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_issues)" = true ]; then
+            existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file report.md
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file report.md
+            fi
+          fi
+          echo "::error::Upstream has released $TARGET; see the summary of this run."
+          exit 1
