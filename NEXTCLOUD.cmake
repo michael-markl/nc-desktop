@@ -22,7 +22,17 @@ endif()
 set( APPLICATION_CONFIG_NAME "${APPLICATION_EXECUTABLE}" )
 set( APPLICATION_DOMAIN     "michael-markl.de" )
 set( APPLICATION_VENDOR     "Tagscloud" )
-set( APPLICATION_UPDATE_URL "" CACHE STRING "URL for updater" )
+# Releases publish their update feeds on GitHub Pages: a Sparkle appcast for macOS and the
+# update information for the update notification on Linux (see admin/tagscloud/update_feed.py).
+if(APPLE)
+    set( TAGSCLOUD_UPDATE_FEED "appcast.xml" )
+else()
+    set( TAGSCLOUD_UPDATE_FEED "linux.xml" )
+endif()
+set( APPLICATION_UPDATE_URL "https://michael-markl.github.io/tagscloud-desktop/${TAGSCLOUD_UPDATE_FEED}" CACHE STRING "URL for updater" )
+# Base64 Ed25519 public key that Sparkle checks the signature of a macOS update with. Releases are
+# signed with the matching private key. Without a key, Sparkle installs no update.
+set( SPARKLE_ED_PUBLIC_KEY "jWojRMsXjWOh1agHIYs+ZdT0/miUlxpcXAH1dltU+GY=" CACHE STRING "Sparkle EdDSA public key (SUPublicEDKey)" )
 set( APPLICATION_HELP_URL   "https://github.com/michael-markl/tagscloud-desktop" CACHE STRING "URL for the help menu" )
 
 # Default macOS builds (Nextcloud + NextcloudDev) use the Icon Composer (.icon)

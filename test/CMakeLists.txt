@@ -39,6 +39,7 @@ endif()
 
 IF(BUILD_UPDATER)
     nextcloud_add_test(Updater)
+    target_compile_definitions(UpdaterTest PRIVATE TAGSCLOUD_LINUX_UPDATE_FEED="${CMAKE_CURRENT_SOURCE_DIR}/tagscloudlinuxupdatefeed.xml")
 
     if(Qt${QT_VERSION_MAJOR}HttpServer_FOUND)
         target_compile_definitions(UpdaterTest PRIVATE HAVE_QHTTPSERVER=1)
