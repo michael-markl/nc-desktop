@@ -166,6 +166,10 @@ set(client_SRCS
     syncrunfilelog.cpp
     systray.h
     systray.cpp
+    tagssettingspanel.h
+    tagssettingspanel.cpp
+    tagsyncstatus.h
+    tagsyncstatus.cpp
     userinfo.h
     userinfo.cpp
     vfsdownloaderrordialog.h

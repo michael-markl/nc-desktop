@@ -177,9 +177,6 @@ public:
     [[nodiscard]] bool moveToTrash() const;
     void setMoveToTrash(bool);
 
-    /** If personal tags should be synchronized with local file tags where the server has the personal tags app, see doc/tag-synchronization.md */
-    [[nodiscard]] bool syncPersonalTags() const;
-
     [[nodiscard]] bool showMainDialogAsNormalWindow() const;
 
     static bool setConfDir(const QString &value);
@@ -358,7 +355,6 @@ public:
     static constexpr char notifyExistingFoldersOverLimitC[] = "notifyExistingFoldersOverLimit";
     static constexpr char stopSyncingExistingFoldersOverLimitC[] = "stopSyncingExistingFoldersOverLimit";
     static constexpr char moveToTrashC[] = "moveToTrash";
-    static constexpr char syncPersonalTagsC[] = "syncPersonalTags";
     static constexpr char updateChannelC[] = "updateChannel";
     static constexpr char autoUpdateCheckC[] = "autoUpdateCheck";
     static constexpr char skipUpdateCheckC[] = "skipUpdateCheck";

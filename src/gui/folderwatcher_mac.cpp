@@ -5,7 +5,6 @@
  */
 
 #include "config.h"
-#include "configfile.h"
 
 #include "folder.h"
 #include "folderwatcher.h"
@@ -22,7 +21,6 @@ namespace OCC {
 FolderWatcherPrivate::FolderWatcherPrivate(FolderWatcher *p, const QString &path)
     : _parent(p)
     , _folder(path)
-    , _watchTagChanges(ConfigFile().syncPersonalTags())
 {
     this->startWatching();
 }
@@ -141,7 +139,7 @@ void FolderWatcherPrivate::doNotifyParent(const QStringList &paths)
 
 bool FolderWatcherPrivate::watchesTagChanges() const
 {
-    return _watchTagChanges;
+    return _parent->watchesTagChanges();
 }
 
 void FolderWatcherPrivate::notifyAll()

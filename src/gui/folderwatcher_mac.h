@@ -38,7 +38,6 @@ private:
     FolderWatcher *_parent;
 
     QString _folder;
-    bool _watchTagChanges = false;
 
     FSEventStreamRef _stream;
 };

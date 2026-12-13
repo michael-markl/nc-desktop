@@ -587,7 +587,7 @@ void SettingsDialog::customizeStyle()
                                  " padding: 0px;"
                                  " }"
                                  "#accountShortcutsPanel, #accountStatusPanel, #encryptionPanel, #syncFoldersPanel,"
-                                 "#fileProviderMaintenancePanel, #accountActionsPanel {"
+                                 "#fileProviderMaintenancePanel, #accountActionsPanel, #personalTagsPanel {"
                                  " background: %2;"
                                  " border: none;"
                                  " border-radius: 12px;"
