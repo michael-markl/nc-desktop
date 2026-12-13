@@ -82,6 +82,8 @@ static const QByteArray client_integration = R"(
 }
 )";
 
+using namespace Qt::StringLiterals;
+
 class TestCapabilities : public QObject
 {
     Q_OBJECT
@@ -449,6 +451,22 @@ private Q_SLOTS:
         const auto &capabilities = OCC::Capabilities(QJsonDocument::fromJson(client_integration).object().toVariantMap());
         const auto hasClientIntegration = capabilities.serverHasClientIntegration();
         QCOMPARE(hasClientIntegration, true);
+    }
+
+    void testPersonalTags_appInstalled_returnApiVersionAndPushMessage()
+    {
+        const auto capabilities = OCC::Capabilities(QVariantMap{
+            {u"personal_tags"_s, QVariantMap{{u"api-version"_s, 1}, {u"notify-push"_s, true}, {u"push-message"_s, u"tags_changed"_s}}},
+        });
+        QCOMPARE(capabilities.personalTagsApiVersion(), 1);
+        QCOMPARE(capabilities.personalTagsPushMessage(), u"tags_changed"_s);
+    }
+
+    void testPersonalTags_appMissing_returnZero()
+    {
+        const auto capabilities = OCC::Capabilities(QVariantMap{});
+        QCOMPARE(capabilities.personalTagsApiVersion(), 0);
+        QCOMPARE(capabilities.personalTagsPushMessage(), QString{});
     }
 
     void testFileActionsByMimeType_returnContextMenu()

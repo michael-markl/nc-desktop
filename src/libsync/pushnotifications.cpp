@@ -6,6 +6,7 @@
 #include "pushnotifications.h"
 #include "creds/abstractcredentials.h"
 #include "account.h"
+#include "personaltags.h"
 
 #include <QJsonArray>
 
@@ -118,6 +119,10 @@ void PushNotifications::onWebSocketTextMessageReceived(const QString &message)
         handleAuthenticated();
     } else if (message == "err: Invalid credentials") {
         handleInvalidCredentials();
+    } else if (const auto personalTagsMessage = PersonalTags::pushMessage(_account->sharedFromThis());
+               message == personalTagsMessage || message.startsWith(personalTagsMessage + u' ')) {
+        qCInfo(lcPushNotifications) << "Personal tags push notification arrived";
+        Q_EMIT personalTagsChanged(_account);
     }
 }
 
