@@ -31,7 +31,9 @@
 #else
 # include "creds/httpcredentials.h"
 #endif
+#include "filetags.h"
 #include "networkjobs.h"
+#include "personaltags.h"
 #include "simplesslerrorhandler.h"
 #include "syncengine.h"
 #include "common/filesystembase.h"
@@ -78,6 +80,7 @@ struct CmdOptions
     bool useNetrc = false;
     bool interactive = false;
     bool ignoreHiddenFiles = false;
+    bool syncPersonalTags = false;
     QString exclude;
     QString excludeAnchored;
     QString unsyncedfolders;
@@ -185,6 +188,7 @@ void help()
     std::cout << "                         Proxy is http://server:port" << std::endl;
     std::cout << "  --trust                Trust the SSL certification." << std::endl;
     std::cout << "  --exclude [file]       Exclude list file" << std::endl;
+    std::cout << "  --personal-tags        Synchronize local tags with the personal tags server app" << std::endl;
     std::cout << "  --exclude-anchored [file]  Exclude list file, always anchored at the" << std::endl;
     std::cout << "                         sync root regardless of the file's own name" << std::endl;
     std::cout << "                         (use this if --exclude patterns aren't matching," << std::endl;
@@ -293,6 +297,8 @@ CommandMode parseOptions(const QStringList &app_args, CmdOptions *options)
             options->useNetrc = true;
         } else if (option == u"-h"_s) {
             options->ignoreHiddenFiles = false;
+        } else if (option == u"--personal-tags"_s) {
+            options->syncPersonalTags = true;
         } else if (option == u"--non-interactive"_s) {
             options->interactive = false;
         } else if ((option == u"-u"_s || option == u"--user"_s) && it.hasNext() && !it.peekNext().startsWith(u"-"_s)) {
@@ -694,6 +700,10 @@ restart_sync:
     syncOptions.fillFromEnvironmentVariables();
     syncOptions.verifyChunkSizes();
     syncOptions.setIsCmd(true);
+    syncOptions._syncPersonalTags = options.syncPersonalTags && FileTags::isLocalStorageSupported() && PersonalTags::isAvailable(account);
+    if (options.syncPersonalTags && !syncOptions._syncPersonalTags) {
+        qWarning() << "Personal tags are not synchronized: the server has no compatible personal tags app or local tags cannot be stored";
+    }
     SyncEngine engine(account, options.source_dir, syncOptions, folder, &db);
     engine.setIgnoreHiddenFiles(options.ignoreHiddenFiles);
     engine.setNetworkLimits(options.uplimit, options.downlimit);

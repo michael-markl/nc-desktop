@@ -9,6 +9,7 @@
 #include <cstdint>
 
 #include <QMutex>
+#include <QPointer>
 #include <QThread>
 #include <QString>
 #include <QSet>
@@ -33,6 +34,7 @@ class SyncJournalFileRecord;
 class SyncJournalDb;
 class OwncloudPropagator;
 class ProcessDirectoryJob;
+class TagSyncJob;
 
 enum AnotherSyncNeeded {
     NoFollowUpSync,
@@ -297,6 +299,8 @@ private:
     // Removes stale and adds missing conflict records after sync
     void caseClashConflictRecordMaintenance();
 
+    void finishPropagation(OCC::SyncFileItem::Status status);
+
     // cleanup and emit the finished signal
     void finalize(bool success);
 
@@ -331,8 +335,11 @@ private:
     QString _remotePath;
     QByteArray _remoteRootEtag;
     bool _rootFileIdReceived = false;
+    /// The server's instance ID from the latest root listing; the part of `oc:id` after the file ID.
+    QByteArray _instanceId;
     SyncJournalDb *_journal;
     std::unique_ptr<DiscoveryPhase> _discoveryPhase;
+    QPointer<TagSyncJob> _tagSyncJob;
     QSharedPointer<OwncloudPropagator> _propagator;
 
     QSet<QString> _bulkUploadBlackList;
