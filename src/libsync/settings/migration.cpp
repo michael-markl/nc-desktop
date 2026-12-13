@@ -13,6 +13,7 @@
 
 #include <QSettings>
 #include <QDir>
+#include <QFileInfo>
 #include <QStandardPaths>
 
 namespace {
@@ -98,6 +99,11 @@ bool Migration::shouldTryUnbrandedToBrandedMigration()
 bool Migration::isUnbrandedToBrandedMigration()
 {
     return isInProgress() && !_discoveredLegacyConfigPath.isEmpty() && Theme::instance()->appName() != ConfigFile::unbrandedAppName;
+}
+
+bool Migration::isImportFromUnbrandedClient()
+{
+    return isUnbrandedToBrandedMigration() && QFileInfo(_discoveredLegacyConfigPath).fileName() == QLatin1String(ConfigFile::unbrandedAppName);
 }
 
 bool Migration::shouldTryToMigrate()

@@ -308,6 +308,7 @@ target_include_directories(FolderWizardTest PRIVATE "$<TARGET_PROPERTY:nextcloud
 nextcloud_add_test(ForceSyncNow)
 nextcloud_add_test(RemoteWipe)
 nextcloud_add_test(Migration)
+nextcloud_add_test(Takeover)
 nextcloud_add_test(ManagedSettings)
 
 if(NOT BUILD_FILE_PROVIDER_MODULE)

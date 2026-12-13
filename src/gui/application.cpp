@@ -695,8 +695,10 @@ void Application::setupAccountsAndFolders()
         return list.join("\n");
     };
 
+    using namespace Qt::StringLiterals;
     const auto accounts = AccountManager::instance()->accounts();
     const auto accountsListSize = accounts.size();
+    QStringList importMessages;
     if (accountsRestoreResult == AccountManager::AccountsRestoreSuccessFromLegacyVersion
         && accountsListSize > 0
         && Theme::instance()->displayLegacyImportDialog()
@@ -707,14 +709,19 @@ void Application::setupAccountsAndFolders()
         const auto foldersRestoreMessage = foldersListSize > 1
             ? tr("%1 folders", "number of folders imported").arg(QString::number(foldersListSize))
             : tr("1 folder");
-        const auto messageBox = new QMessageBox(QMessageBox::Information,
-                                                tr("Legacy import"),
-                                                tr("Imported %1 and %2 from a legacy desktop client.\n%3",
-                                                   "number of accounts and folders imported. list of users.")
-                                                    .arg(accountsRestoreMessage,
-                                                         foldersRestoreMessage,
-                                                         prettyNamesList(accounts))
-                                                );
+        importMessages.append(tr("Imported %1 and %2 from a legacy desktop client.\n%3", "number of accounts and folders imported. list of users.")
+                                  .arg(accountsRestoreMessage, foldersRestoreMessage, prettyNamesList(accounts)));
+    }
+    // The Nextcloud client still has the imported folders configured; if both clients run,
+    // they sync the same folders.
+    if (accountsRestoreResult == AccountManager::AccountsRestoreSuccessFromLegacyVersion && foldersListSize > 0 && Migration::isImportFromUnbrandedClient()) {
+        //: %1 is the name of this application, %2 the name of the desktop client the folders were imported from, e.g. Nextcloud
+        importMessages.append(tr("%1 has taken over the sync folders of the %2 desktop client. Quit the %2 desktop client and turn off its start at login, "
+                                 "or uninstall it: if both clients sync the same folders, they get in each other's way and can lose track of changes.")
+                                  .arg(Theme::instance()->appNameGUI(), QString::fromLatin1(ConfigFile::unbrandedAppName)));
+    }
+    if (!importMessages.isEmpty()) {
+        const auto messageBox = new QMessageBox(QMessageBox::Information, tr("Legacy import"), importMessages.join(u"\n\n"_s));
         messageBox->setWindowModality(Qt::NonModal);
         messageBox->open();
     }
