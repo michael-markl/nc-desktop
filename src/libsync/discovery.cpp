@@ -723,7 +723,8 @@ void ProcessDirectoryJob::queuePersonalTagSync(const PathTuple &path,
 
     // Server-side changes arrive through the app's change feed; discovery only sees local changes.
     const auto base = dbEntry.isValid() ? dbEntry._tagBase : std::nullopt;
-    if (!TagReconciler::needsReconcile(base, localEntry.tags, std::nullopt, FileTags::isStorableLocally)) {
+    const auto localOnlyChanged = localEntry.tags && TagReconciler::localOnlyTags(*localEntry.tags) != dbEntry._localOnlyTags;
+    if (!localOnlyChanged && !TagReconciler::needsReconcile(base, localEntry.tags, std::nullopt, FileTags::isStorableLocally)) {
         return;
     }
 

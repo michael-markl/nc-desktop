@@ -53,11 +53,41 @@ TagSet withUnstorableTags(TagSet localTags, const TagSet &others, const TagRecon
 
 }
 
-bool TagReconciler::isManageable(const QString &tag)
+TagReconciler::TagProblem TagReconciler::problemOf(const QString &tag)
 {
     const auto normalizedTag = tag.normalized(QString::NormalizationForm_C);
-    return !normalizedTag.isEmpty() && normalizedTag.toUtf8().size() <= maxTagBytes && !normalizedTag.contains(u'\n') && !normalizedTag.contains(u'\r')
-        && !normalizedTag.contains(QChar::Null);
+    if (normalizedTag.isEmpty()) {
+        return TagProblem::Empty;
+    }
+    if (normalizedTag.contains(u'\n') || normalizedTag.contains(u'\r') || normalizedTag.contains(QChar::Null)) {
+        return TagProblem::LineBreak;
+    }
+    if (normalizedTag.contains(u',')) {
+        return TagProblem::Comma;
+    }
+    if (normalizedTag != normalizedTag.trimmed()) {
+        return TagProblem::OuterWhitespace;
+    }
+    if (normalizedTag.toUtf8().size() > maxTagBytes) {
+        return TagProblem::TooLong;
+    }
+    return TagProblem::None;
+}
+
+bool TagReconciler::isManageable(const QString &tag)
+{
+    return problemOf(tag) == TagProblem::None;
+}
+
+QStringList TagReconciler::localOnlyTags(const QStringList &localTags)
+{
+    auto result = QStringList{};
+    for (const auto &tag : localTags) {
+        if (!isManageable(tag)) {
+            result.append(tag);
+        }
+    }
+    return FileTags::normalized(result);
 }
 
 bool TagReconciler::needsReconcile(const std::optional<QStringList> &base,

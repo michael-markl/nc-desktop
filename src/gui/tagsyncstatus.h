@@ -50,6 +50,10 @@ public:
     /// A short description of the state for the account settings.
     [[nodiscard]] QString text() const;
 
+    /// The local tags the server would reject, each with the local paths of the files that have it,
+    /// from the latest run of every sync folder; empty unless synchronization is on.
+    [[nodiscard]] QMap<QString, QStringList> localOnlyTags() const;
+
     /// Records the latest run of the sync folder @p folderId.
     void setFolderResult(const QString &folderId, const TagSyncResult &result);
 

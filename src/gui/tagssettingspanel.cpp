@@ -7,10 +7,13 @@
 
 #include "account.h"
 #include "accountmanager.h"
+#include "localonlytagsdialog.h"
 #include "tagsyncstatus.h"
 
 #include <QCheckBox>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
@@ -46,7 +49,15 @@ TagsSettingsPanel::TagsSettingsPanel(AccountPtr account, TagSyncStatus *status, 
     _statusLabel->setWordWrap(true);
     layout->addWidget(_statusLabel);
 
+    _localOnlyTagsButton = new QPushButton(tr("Show tags that are not synchronized…"), this);
+    _localOnlyTagsButton->setObjectName(u"personalTagsLocalOnlyButton"_s);
+    auto *buttonLayout = new QHBoxLayout;
+    buttonLayout->addWidget(_localOnlyTagsButton);
+    buttonLayout->addStretch();
+    layout->addLayout(buttonLayout);
+
     connect(_enabledCheckBox, &QCheckBox::toggled, this, &TagsSettingsPanel::setSyncEnabled);
+    connect(_localOnlyTagsButton, &QPushButton::clicked, this, &TagsSettingsPanel::showLocalOnlyTags);
     if (_status) {
         connect(_status, &TagSyncStatus::changed, this, &TagsSettingsPanel::updateFromStatus);
     }
@@ -64,6 +75,17 @@ void TagsSettingsPanel::updateFromStatus()
     const QSignalBlocker blocker(_enabledCheckBox);
     _enabledCheckBox->setChecked(_account->syncPersonalTags());
     _statusLabel->setText(_status->text());
+    _localOnlyTagsButton->setVisible(!_status->localOnlyTags().isEmpty());
+}
+
+void TagsSettingsPanel::showLocalOnlyTags()
+{
+    if (!_status) {
+        return;
+    }
+    auto *dialog = new LocalOnlyTagsDialog(_status->localOnlyTags(), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
 }
 
 void TagsSettingsPanel::setSyncEnabled(bool enabled)

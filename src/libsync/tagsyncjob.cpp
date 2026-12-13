@@ -294,6 +294,11 @@ void TagSyncJob::processNext()
         return;
     }
 
+    const auto localOnly = TagReconciler::localOnlyTags(*localTags);
+    if (localOnly != record._localOnlyTags && !_journal->setFileLocalOnlyTags(path, localOnly)) {
+        qCWarning(lcTagSync) << "Cannot save the local-only tags of" << path;
+    }
+
     _currentBase = record._tagBase;
     _currentLocalTags = *localTags;
     _currentTransferred = _transferredPaths.contains(path);
@@ -390,6 +395,13 @@ void TagSyncJob::finish()
         if (revision > 0) {
             _journal->keyValueStoreSet(QString::fromLatin1(PersonalTags::revisionKey), revision);
         }
+    }
+    if (!_journal->getLocalOnlyTags([this](const QString &path, const QStringList &tags) {
+            for (const auto &tag : tags) {
+                _result.localOnlyTags[tag].append(_localPath + path);
+            }
+        })) {
+        qCWarning(lcTagSync) << "Cannot list the local-only tags";
     }
     _result.finishedAt = QDateTime::currentDateTimeUtc();
     _result.failedItems = static_cast<int>(_failedPaths.size());
