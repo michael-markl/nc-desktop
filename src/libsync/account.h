@@ -418,6 +418,10 @@ public:
     [[nodiscard]] AccountNetworkTransferLimitSetting downloadLimitSetting() const;
     void setDownloadLimitSetting(AccountNetworkTransferLimitSetting setting);
 
+    /** Whether the user wants personal tags synchronized for this account, if the server supports them. */
+    [[nodiscard]] bool syncPersonalTags() const;
+    void setSyncPersonalTags(bool enabled);
+
     /** in kbyte/s */
     [[nodiscard]] unsigned int uploadLimit() const;
     void setUploadLimit(unsigned int kbytes);
@@ -519,6 +523,7 @@ Q_SIGNALS:
     void proxyPasswordChanged();
     void uploadLimitSettingChanged();
     void downloadLimitSettingChanged();
+    void syncPersonalTagsChanged();
     void uploadLimitChanged();
     void downloadLimitChanged();
     void termsOfServiceNeedToBeChecked();
@@ -620,6 +625,7 @@ private:
     OCC::ManagedProxySettings _managedProxy;
     AccountNetworkTransferLimitSetting _uploadLimitSetting = AccountNetworkTransferLimitSetting::NoLimit;
     AccountNetworkTransferLimitSetting _downloadLimitSetting = AccountNetworkTransferLimitSetting::NoLimit;
+    bool _syncPersonalTags = true;
     unsigned int _uploadLimit = 0;
     unsigned int _downloadLimit = 0;
     bool _serverHasValidSubscription = false;

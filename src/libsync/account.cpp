@@ -1630,6 +1630,20 @@ void Account::setDownloadLimitSetting(const AccountNetworkTransferLimitSetting s
     Q_EMIT downloadLimitSettingChanged();
 }
 
+bool Account::syncPersonalTags() const
+{
+    return _syncPersonalTags;
+}
+
+void Account::setSyncPersonalTags(bool enabled)
+{
+    if (enabled == _syncPersonalTags) {
+        return;
+    }
+    _syncPersonalTags = enabled;
+    Q_EMIT syncPersonalTagsChanged();
+}
+
 unsigned int Account::uploadLimit() const
 {
     return _uploadLimit;

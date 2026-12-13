@@ -25,6 +25,7 @@
 #include "accountfwd.h"
 #include "discoveryphase.h"
 #include "common/checksums.h"
+#include "tagsyncresult.h"
 
 class QProcess;
 
@@ -161,6 +162,9 @@ Q_SIGNALS:
     void rootEtag(const QByteArray &, const QDateTime &);
     // Emitted once for the first valid root ID. A null instance ID means the DAV suffix could not be determined.
     void rootFileIdReceived(qint64 fileId, const QByteArray &instanceId);
+
+    /// Personal tag synchronization finished for this run; not emitted if it was aborted.
+    void tagSyncFinished(const OCC::TagSyncResult &result);
 
     // after the above signals. with the items that actually need propagating
     void aboutToPropagate(OCC::SyncFileItemVector &);

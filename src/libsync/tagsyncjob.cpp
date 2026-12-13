@@ -86,6 +86,11 @@ bool TagSyncJob::isAborted() const
     return _aborted;
 }
 
+TagSyncResult TagSyncJob::result() const
+{
+    return _result;
+}
+
 void TagSyncJob::fetchChanges(qint64 since)
 {
     if (_aborted) {
@@ -231,6 +236,7 @@ void TagSyncJob::handleLookup(const QJsonDocument &json, int statusCode, const Q
     if (json.isNull()) {
         // The affected files keep std::nullopt and are skipped; their local changes are retried next run.
         qCWarning(lcTagSync) << "Cannot look up personal tags of" << requested.size() << "files, status" << statusCode;
+        _result.requestFailed = true;
     } else {
         const auto files = ocsData(json).value("files"_L1).toArray();
         auto found = QHash<qint64, QStringList>{};
@@ -321,6 +327,7 @@ void TagSyncJob::changeRemoteTags(const TagReconciler::Plan &plan)
             scheduleNext();
             return;
         }
+        ++_result.remoteChanges;
         writeLocalTagsAndBase(plan, tagsFromJson(ocsData(json).value("tags"_L1)));
     });
     _networkJob = job;
@@ -347,6 +354,7 @@ void TagSyncJob::writeLocalTagsAndBase(const TagReconciler::Plan &plan, const QS
         } else if (FileTags::writeLocalTags(localFilePath(), *plan.newLocalTags)) {
             qCInfo(lcTagSync) << "Wrote local tags of" << path << ":" << *plan.newLocalTags;
             localTagsAfter = *plan.newLocalTags;
+            ++_result.localChanges;
         } else {
             qCWarning(lcTagSync) << "Cannot write the local tags of" << path;
             markFailed();
@@ -367,6 +375,7 @@ void TagSyncJob::writeLocalTagsAndBase(const TagReconciler::Plan &plan, const QS
 
 void TagSyncJob::markFailed()
 {
+    _failedPaths.insert(_current.path);
     // A failed change reported by the feed must be fetched again next run, so the stored revision stays before it.
     if (_current.feedRevision > 0 && (_lowestFailedRevision == 0 || _current.feedRevision < _lowestFailedRevision)) {
         _lowestFailedRevision = _current.feedRevision;
@@ -382,6 +391,9 @@ void TagSyncJob::finish()
             _journal->keyValueStoreSet(QString::fromLatin1(PersonalTags::revisionKey), revision);
         }
     }
+    _result.finishedAt = QDateTime::currentDateTimeUtc();
+    _result.failedItems = static_cast<int>(_failedPaths.size());
+    _result.requestFailed = _result.requestFailed || _feedFailed;
     Q_EMIT finished();
 }
 
