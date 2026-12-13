@@ -75,6 +75,12 @@ public:
      * This is the only way to change the tag base: setFileRecord() keeps the stored value.
      */
     [[nodiscard]] bool setFileTagBase(const QString &filename, const std::optional<QStringList> &tags);
+    /**
+     * @brief Save the system tag ETags of the folder @p filename whose changes were synchronized.
+     *
+     * This is the only way to change them: setFileRecord() keeps the stored values.
+     */
+    [[nodiscard]] bool setSystemTagsEtags(const QString &filename, const std::optional<QByteArray> &etag, const std::optional<QByteArray> &hiddenEtag);
     /// Stores the local tags of @p filename that are not synchronized because the server would reject them.
     [[nodiscard]] bool setFileLocalOnlyTags(const QString &filename, const QStringList &tags);
     /// Calls @p rowCallback for every item that has local-only tags.
