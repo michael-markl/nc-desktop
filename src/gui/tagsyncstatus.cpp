@@ -93,7 +93,29 @@ QString TagSyncStatus::text() const
     if (requestFailed) {
         text += u' ' + tr("Some tag changes could not be fetched from the server and will be retried.");
     }
+    if (const auto localOnly = localOnlyTags().size(); localOnly > 0) {
+        //: %n is the number of distinct local tags that are not synchronized because the server rejects them
+        text += u' ' + tr("%n tag(s) are kept only on this computer because the server does not accept them.", nullptr, localOnly);
+    }
     return text;
+}
+
+QMap<QString, QStringList> TagSyncStatus::localOnlyTags() const
+{
+    const auto currentState = state();
+    if (currentState != State::Synchronized && currentState != State::Problems) {
+        return {};
+    }
+    auto tags = QMap<QString, QStringList>{};
+    for (const auto &result : _folderResults) {
+        for (auto it = result.localOnlyTags.cbegin(); it != result.localOnlyTags.cend(); ++it) {
+            tags[it.key()].append(it.value());
+        }
+    }
+    for (auto &paths : tags) {
+        paths.sort();
+    }
+    return tags;
 }
 
 void TagSyncStatus::setFolderResult(const QString &folderId, const TagSyncResult &result)
