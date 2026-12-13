@@ -3314,6 +3314,12 @@ bool SyncJournalDb::open()
     return checkConnect();
 }
 
+bool SyncJournalDb::isLockedByAnotherConnection()
+{
+    QMutexLocker lock(&_mutex);
+    return _db.isLockedByAnotherConnection();
+}
+
 bool SyncJournalDb::isOpen()
 {
     QMutexLocker lock(&_mutex);

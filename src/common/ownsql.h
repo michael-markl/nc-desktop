@@ -41,12 +41,19 @@ public:
     [[nodiscard]] QString error() const;
     sqlite3 *sqliteDb();
 
+    /**
+     * Whether the last attempt to open the database failed because another connection holds
+     * a lock on it, typically another program syncing the same folder.
+     */
+    [[nodiscard]] bool isLockedByAnotherConnection() const;
+
 private:
     enum class CheckDbResult {
         Ok,
         CantPrepare,
         CantExec,
         NotOk,
+        Locked,
     };
 
     bool openHelper(const QString &filename, int sqliteFlags);
@@ -55,6 +62,7 @@ private:
     sqlite3 *_db = nullptr;
     QString _error; // last error string
     int _errId = 0;
+    bool _lockedByAnotherConnection = false;
 
     friend class SqlQuery;
     QSet<SqlQuery *> _queries;

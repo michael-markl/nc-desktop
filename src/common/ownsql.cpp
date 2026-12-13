@@ -50,6 +50,7 @@ bool SqlDatabase::openHelper(const QString &filename, int sqliteFlags)
         return true;
     }
 
+    _lockedByAnotherConnection = false;
     sqliteFlags |= SQLITE_OPEN_NOMUTEX;
 
     SQLITE_DO(sqlite3_open_v2(filename.toUtf8().constData(), &_db, sqliteFlags, nullptr));
@@ -78,6 +79,15 @@ bool SqlDatabase::openHelper(const QString &filename, int sqliteFlags)
 
 SqlDatabase::CheckDbResult SqlDatabase::checkDb()
 {
+    // A database that another connection holds locked is not broken. A single read reports
+    // the lock after the busy timeout, where the query helpers below would keep retrying.
+    if (const auto rc = sqlite3_exec(_db, "SELECT count(*) FROM sqlite_master;", nullptr, nullptr, nullptr); rc == SQLITE_BUSY || rc == SQLITE_LOCKED) {
+        _errId = rc;
+        _error = QString::fromUtf8(sqlite3_errmsg(_db));
+        _lockedByAnotherConnection = true;
+        return CheckDbResult::Locked;
+    }
+
     // quick_check can fail with a disk IO error when diskspace is low
     SqlQuery quick_check(*this);
 
@@ -115,6 +125,11 @@ bool SqlDatabase::openOrCreateReadWrite(const QString &filename)
     }
 
     auto checkResult = checkDb();
+    if (checkResult == CheckDbResult::Locked) {
+        qCWarning(lcSql) << "Database is locked by another connection, leaving it as it is" << filename << _error;
+        close();
+        return false;
+    }
     if (checkResult != CheckDbResult::Ok) {
         if (checkResult == CheckDbResult::CantPrepare) {
             // When disk space is low, preparing may fail even though the db is fine.
@@ -162,6 +177,11 @@ bool SqlDatabase::openReadOnly(const QString &filename)
     }
 
     return true;
+}
+
+bool SqlDatabase::isLockedByAnotherConnection() const
+{
+    return _lockedByAnotherConnection;
 }
 
 QString SqlDatabase::error() const

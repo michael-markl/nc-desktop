@@ -299,6 +299,38 @@ private Q_SLOTS:
         QVERIFY(!wipedRecord._valid);
     }
 
+    // While another client holds the journal, opening it fails without deleting it.
+    void testJournalLockedByAnotherConnection()
+    {
+        QTemporaryDir dir;
+        const auto dbPath = dir.filePath(u"locked.db"_s);
+        SyncJournalDb holder(dbPath);
+        SyncJournalFileRecord record;
+        record._path = "held";
+        record._type = ItemTypeFile;
+        record._etag = "etag";
+        record._modtime = 1;
+        record._fileId = "00000001ocabc";
+        record._remotePerm = RemotePermissions::fromDbValue("RW");
+        QVERIFY(holder.setFileRecord(record));
+
+        SyncJournalDb other(dbPath);
+        QVERIFY(!other.open());
+        QVERIFY(other.isLockedByAnotherConnection());
+        QVERIFY(QFile::exists(dbPath));
+
+        SyncJournalFileRecord stored;
+        QVERIFY(holder.getFileRecord(QByteArrayLiteral("held"), &stored));
+        QVERIFY(stored.isValid());
+
+        // Once the other client lets go, the journal opens with its records.
+        holder.close();
+        QVERIFY(other.open());
+        QVERIFY(!other.isLockedByAnotherConnection());
+        QVERIFY(other.getFileRecord(QByteArrayLiteral("held"), &stored));
+        QCOMPARE(stored._fileId, QByteArray("00000001ocabc"));
+    }
+
     void testNumericId()
     {
         SyncJournalFileRecord record;
