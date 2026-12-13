@@ -107,6 +107,12 @@ public:
     [[nodiscard]] static bool versionChanged();
     [[nodiscard]] static bool shouldTryUnbrandedToBrandedMigration();
     [[nodiscard]] static bool isUnbrandedToBrandedMigration();
+    /**
+     * Whether the accounts and folders being set up come from the configuration of the
+     * Nextcloud desktop client, read by a client with another name. Both clients then have
+     * the same folders configured.
+     */
+    [[nodiscard]] static bool isImportFromUnbrandedClient();
     [[nodiscard]] static bool shouldTryToMigrate();
     [[nodiscard]] static bool isInProgress();
 

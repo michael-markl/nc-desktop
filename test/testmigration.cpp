@@ -18,6 +18,7 @@
 #include "testhelper.h"
 #include "version.h"
 #include "settings/migration.h"
+#include "theme.h"
 
 using namespace OCC;
 
@@ -374,6 +375,22 @@ private Q_SLOTS:
 
         QVERIFY(!legacy);
         QCOMPARE(Migration::discoveredLegacyConfigPath(), QString());
+    }
+
+    // Accounts that come from an older ownCloud configuration are no takeover from the Nextcloud client.
+    void testImportFromUnbrandedClientNeedsTheNextcloudConfiguration()
+    {
+        using namespace Qt::StringLiterals;
+        Migration::setPhase(Migration::Phase::SetupFolders);
+        Migration::setDiscoveredLegacyConfigPath(_temporaryDir.filePath(u"ownCloud"_s));
+        QVERIFY(!Migration::isImportFromUnbrandedClient());
+
+        Migration::setDiscoveredLegacyConfigPath(_temporaryDir.filePath(QString::fromLatin1(ConfigFile::unbrandedAppName)));
+        QCOMPARE(Migration::isImportFromUnbrandedClient(), Theme::instance()->isBranded());
+
+        // Once the migration is done, nothing is being imported anymore.
+        Migration::setPhase(Migration::Phase::Done);
+        QVERIFY(!Migration::isImportFromUnbrandedClient());
     }
 };
 
