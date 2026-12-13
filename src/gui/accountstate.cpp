@@ -8,6 +8,7 @@
 
 #include "accountmanager.h"
 #include "remotewipe.h"
+#include "tagsyncstatus.h"
 #include "account.h"
 #include "creds/abstractcredentials.h"
 #include "creds/httpcredentials.h"
@@ -96,6 +97,14 @@ AccountState::~AccountState() = default;
 AccountPtr AccountState::account() const
 {
     return _account;
+}
+
+TagSyncStatus *AccountState::tagSyncStatus() const
+{
+    if (!_tagSyncStatus) {
+        _tagSyncStatus = new TagSyncStatus(_account, const_cast<AccountState *>(this));
+    }
+    return _tagSyncStatus;
 }
 
 AccountState::ConnectionStatus AccountState::connectionStatus() const

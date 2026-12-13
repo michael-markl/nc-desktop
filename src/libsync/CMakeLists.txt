@@ -129,6 +129,7 @@ set(libsync_SRCS
     tagreconciler.h
     tagreconciler.cpp
     tagsyncjob.h
+    tagsyncresult.h
     tagsyncjob.cpp
     theme.h
     theme.cpp

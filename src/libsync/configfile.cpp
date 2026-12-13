@@ -1244,11 +1244,6 @@ void ConfigFile::setMoveToTrash(bool isChecked)
     setValue(moveToTrashC, isChecked);
 }
 
-bool ConfigFile::syncPersonalTags() const
-{
-    return getValue(syncPersonalTagsC, QString(), true).toBool();
-}
-
 bool ConfigFile::showMainDialogAsNormalWindow() const {
     return getValue(showMainDialogAsNormalWindowC, {}, false).toBool();
 }
