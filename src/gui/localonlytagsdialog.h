@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "personaltagreconciler.h"
+#include "tagreconciler.h"
 
 #include <QDialog>
 #include <QMap>
@@ -30,7 +30,7 @@ public:
     explicit LocalOnlyTagsDialog(const QMap<QString, QStringList> &tags, QWidget *parent = nullptr);
 
     /// Explains @p problem to the user.
-    [[nodiscard]] static QString reasonText(PersonalTagReconciler::TagProblem problem);
+    [[nodiscard]] static QString reasonText(TagReconciler::TagProblem problem);
 
 private:
     QTreeWidget *_tree = nullptr;

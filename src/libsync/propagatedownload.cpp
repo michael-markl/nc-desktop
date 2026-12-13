@@ -1238,7 +1238,8 @@ void PropagateDownloadFile::downloadFinished()
 #endif
         preserveGroupOwnership(_tmpFile.fileName(), existingFile);
 
-        if (propagator()->syncOptions()._syncPersonalTags && !FileTags::copyLocalTags(filename, _tmpFile.fileName())) {
+        if ((propagator()->syncOptions()._syncPersonalTags || propagator()->syncOptions()._syncSharedTags)
+            && !FileTags::copyLocalTags(filename, _tmpFile.fileName())) {
             qCWarning(lcPropagateDownload) << "Cannot keep the local tags of" << _item->_file;
         }
 

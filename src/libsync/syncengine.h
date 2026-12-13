@@ -25,7 +25,7 @@
 #include "accountfwd.h"
 #include "discoveryphase.h"
 #include "common/checksums.h"
-#include "personaltagsyncresult.h"
+#include "tagsyncresult.h"
 
 class QProcess;
 
@@ -35,7 +35,7 @@ class SyncJournalFileRecord;
 class SyncJournalDb;
 class OwncloudPropagator;
 class ProcessDirectoryJob;
-class PersonalTagSyncJob;
+class TagSyncJob;
 
 enum AnotherSyncNeeded {
     NoFollowUpSync,
@@ -164,7 +164,7 @@ Q_SIGNALS:
     void rootFileIdReceived(qint64 fileId, const QByteArray &instanceId);
 
     /// Personal tag synchronization finished for this run; not emitted if it was aborted.
-    void personalTagSyncFinished(const OCC::PersonalTagSyncResult &result);
+    void tagSyncFinished(const OCC::TagSyncResult &result);
 
     // after the above signals. with the items that actually need propagating
     void aboutToPropagate(OCC::SyncFileItemVector &);
@@ -343,7 +343,7 @@ private:
     QByteArray _instanceId;
     SyncJournalDb *_journal;
     std::unique_ptr<DiscoveryPhase> _discoveryPhase;
-    QPointer<PersonalTagSyncJob> _personalTagSyncJob;
+    QPointer<TagSyncJob> _tagSyncJob;
     QSharedPointer<OwncloudPropagator> _propagator;
 
     QSet<QString> _bulkUploadBlackList;

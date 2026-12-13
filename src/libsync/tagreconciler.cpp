@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#include "personaltagreconciler.h"
+#include "tagreconciler.h"
 
 #include "filetags.h"
 
@@ -29,11 +29,11 @@ QStringList toList(const TagSet &tags)
     return FileTags::normalized({tags.cbegin(), tags.cend()});
 }
 
-TagSet manageable(const QStringList &tags)
+TagSet manageable(const QStringList &tags, const TagReconciler::ManageablePredicate &isManageableTag)
 {
     auto result = TagSet{};
     for (const auto &tag : tags) {
-        if (PersonalTagReconciler::isManageable(tag)) {
+        if (isManageableTag(tag)) {
             result.insert(tag.normalized(QString::NormalizationForm_C));
         }
     }
@@ -41,7 +41,7 @@ TagSet manageable(const QStringList &tags)
 }
 
 // Adds the tags of @p others that the local side cannot store: their absence locally says nothing.
-TagSet withUnstorableTags(TagSet localTags, const TagSet &others, const PersonalTagReconciler::StorablePredicate &isStorableLocally)
+TagSet withUnstorableTags(TagSet localTags, const TagSet &others, const TagReconciler::StorablePredicate &isStorableLocally)
 {
     for (const auto &tag : others) {
         if (!isStorableLocally(tag)) {
@@ -53,7 +53,7 @@ TagSet withUnstorableTags(TagSet localTags, const TagSet &others, const Personal
 
 }
 
-PersonalTagReconciler::TagProblem PersonalTagReconciler::problemOf(const QString &tag)
+TagReconciler::TagProblem TagReconciler::problemOf(const QString &tag)
 {
     const auto normalizedTag = tag.normalized(QString::NormalizationForm_C);
     if (normalizedTag.isEmpty()) {
@@ -74,35 +74,25 @@ PersonalTagReconciler::TagProblem PersonalTagReconciler::problemOf(const QString
     return TagProblem::None;
 }
 
-bool PersonalTagReconciler::isManageable(const QString &tag)
+bool TagReconciler::isManageable(const QString &tag)
 {
     return problemOf(tag) == TagProblem::None;
 }
 
-QStringList PersonalTagReconciler::localOnlyTags(const QStringList &localTags)
+bool TagReconciler::needsReconcile(const std::optional<QStringList> &base,
+                                   const std::optional<QStringList> &localTags,
+                                   const std::optional<QStringList> &remoteTags,
+                                   const StorablePredicate &isStorableLocally,
+                                   const ManageablePredicate &isManageableTag)
 {
-    auto result = QStringList{};
-    for (const auto &tag : localTags) {
-        if (!isManageable(tag)) {
-            result.append(tag);
-        }
-    }
-    return FileTags::normalized(result);
-}
-
-bool PersonalTagReconciler::needsReconcile(const std::optional<QStringList> &base,
-                                           const std::optional<QStringList> &localTags,
-                                           const std::optional<QStringList> &remoteTags,
-                                           const StorablePredicate &isStorableLocally)
-{
-    const auto local = localTags ? std::optional<TagSet>(manageable(*localTags)) : std::nullopt;
-    const auto remote = remoteTags ? std::optional<TagSet>(manageable(*remoteTags)) : std::nullopt;
+    const auto local = localTags ? std::optional<TagSet>(manageable(*localTags, isManageableTag)) : std::nullopt;
+    const auto remote = remoteTags ? std::optional<TagSet>(manageable(*remoteTags, isManageableTag)) : std::nullopt;
 
     if (!base) {
         return (local && !local->isEmpty()) || (remote && !remote->isEmpty());
     }
 
-    const auto baseSet = manageable(*base);
+    const auto baseSet = manageable(*base, isManageableTag);
     auto others = baseSet;
     if (remote) {
         others.unite(*remote);
@@ -112,17 +102,17 @@ bool PersonalTagReconciler::needsReconcile(const std::optional<QStringList> &bas
     return localDiffers || remoteDiffers;
 }
 
-PersonalTagReconciler::Plan PersonalTagReconciler::plan(const Input &input, const StorablePredicate &isStorableLocally)
+TagReconciler::Plan TagReconciler::plan(const Input &input, const StorablePredicate &isStorableLocally, const ManageablePredicate &isManageableTag)
 {
     const auto localSet = toSet(FileTags::normalized(input.localTags));
     auto local = TagSet{};
     for (const auto &tag : localSet) {
-        if (isManageable(tag) && isStorableLocally(tag)) {
+        if (isManageableTag(tag) && isStorableLocally(tag)) {
             local.insert(tag);
         }
     }
-    const auto remote = manageable(input.remoteTags);
-    auto base = input.base ? std::optional<TagSet>(manageable(*input.base)) : std::nullopt;
+    const auto remote = manageable(input.remoteTags, isManageableTag);
+    auto base = input.base ? std::optional<TagSet>(manageable(*input.base, isManageableTag)) : std::nullopt;
 
     const auto othersWith = [&remote](const std::optional<TagSet> &knownBase) {
         auto others = remote;
@@ -173,15 +163,16 @@ PersonalTagReconciler::Plan PersonalTagReconciler::plan(const Input &input, cons
     return plan;
 }
 
-QStringList PersonalTagReconciler::updatedBase(const std::optional<QStringList> &oldBase,
-                                               const QStringList &localTagsAfter,
-                                               const QStringList &remoteTagsAfter,
-                                               const StorablePredicate &isStorableLocally)
+QStringList TagReconciler::updatedBase(const std::optional<QStringList> &oldBase,
+                                       const QStringList &localTagsAfter,
+                                       const QStringList &remoteTagsAfter,
+                                       const StorablePredicate &isStorableLocally,
+                                       const ManageablePredicate &isManageableTag)
 {
-    const auto remote = manageable(remoteTagsAfter);
-    const auto base = oldBase ? manageable(*oldBase) : TagSet{};
+    const auto remote = manageable(remoteTagsAfter, isManageableTag);
+    const auto base = oldBase ? manageable(*oldBase, isManageableTag) : TagSet{};
     // After a run, the tags the local side cannot store are exactly those the server has.
-    const auto local = withUnstorableTags(manageable(localTagsAfter), remote, isStorableLocally);
+    const auto local = withUnstorableTags(manageable(localTagsAfter, isManageableTag), remote, isStorableLocally);
 
     auto newBase = TagSet{local}.intersect(remote);
     for (const auto &tag : base) {

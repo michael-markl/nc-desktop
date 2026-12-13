@@ -462,6 +462,21 @@ private Q_SLOTS:
         QCOMPARE(capabilities.personalTagsPushMessage(), u"tags_changed"_s);
     }
 
+    void testSystemTagsSync_appInstalled_returnVersionReadinessAndHiddenTags()
+    {
+        const auto capabilities = OCC::Capabilities(QVariantMap{
+            {u"systemtags_sync"_s, QVariantMap{{u"api-version"_s, 1}, {u"ready"_s, true}, {u"hidden-tags"_s, true}}},
+        });
+        QCOMPARE(capabilities.systemTagsSyncApiVersion(), 1);
+        QVERIFY(capabilities.systemTagsSyncReady());
+        QVERIFY(capabilities.systemTagsSyncHiddenTags());
+
+        const auto missing = OCC::Capabilities(QVariantMap{});
+        QCOMPARE(missing.systemTagsSyncApiVersion(), 0);
+        QVERIFY(!missing.systemTagsSyncReady());
+        QVERIFY(!missing.systemTagsSyncHiddenTags());
+    }
+
     void testPersonalTags_appMissing_returnZero()
     {
         const auto capabilities = OCC::Capabilities(QVariantMap{});

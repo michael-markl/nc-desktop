@@ -59,11 +59,6 @@ set(libsync_SRCS
     filetags.cpp
     personaltags.h
     personaltags.cpp
-    personaltagreconciler.h
-    personaltagreconciler.cpp
-    personaltagsyncjob.h
-    personaltagsyncresult.h
-    personaltagsyncjob.cpp
     helpers.cpp
     httplogger.h
     httplogger.cpp
@@ -131,6 +126,15 @@ set(libsync_SRCS
     syncresult.cpp
     syncoptions.h
     syncoptions.cpp
+    systemtagssync.h
+    systemtagssync.cpp
+    tagreconciler.h
+    tagreconciler.cpp
+    tagsyncjob.h
+    tagsyncplanner.h
+    tagsyncplanner.cpp
+    tagsyncresult.h
+    tagsyncjob.cpp
     theme.h
     theme.cpp
     updatee2eefoldermetadatajob.h

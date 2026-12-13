@@ -6,6 +6,7 @@
 #include "localonlytagsdialog.h"
 
 #include "openfilemanager.h"
+#include "tagsyncplanner.h"
 
 #include <QDialogButtonBox>
 #include <QDir>
@@ -45,7 +46,7 @@ LocalOnlyTagsDialog::LocalOnlyTagsDialog(const QMap<QString, QStringList> &tags,
     _tree->setHeaderLabels({tr("Tag"), tr("Reason")});
     _tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     for (auto it = tags.cbegin(); it != tags.cend(); ++it) {
-        auto *tagItem = new QTreeWidgetItem(_tree, {it.key(), reasonText(PersonalTagReconciler::problemOf(it.key()))});
+        auto *tagItem = new QTreeWidgetItem(_tree, {it.key(), reasonText(TagSyncPlanner::problemOf(it.key()))});
         for (const auto &path : it.value()) {
             auto *fileItem = new QTreeWidgetItem(tagItem, {QDir::toNativeSeparators(path)});
             fileItem->setData(0, pathRole, path);
@@ -66,16 +67,16 @@ LocalOnlyTagsDialog::LocalOnlyTagsDialog(const QMap<QString, QStringList> &tags,
     layout->addWidget(buttonBox);
 }
 
-QString LocalOnlyTagsDialog::reasonText(PersonalTagReconciler::TagProblem problem)
+QString LocalOnlyTagsDialog::reasonText(TagReconciler::TagProblem problem)
 {
-    using TagProblem = PersonalTagReconciler::TagProblem;
+    using TagProblem = TagReconciler::TagProblem;
     switch (problem) {
     case TagProblem::None:
         break;
     case TagProblem::Empty:
         return tr("The tag is empty.");
     case TagProblem::TooLong:
-        return tr("The tag is longer than 255 bytes.");
+        return tr("The tag is too long.");
     case TagProblem::LineBreak:
         return tr("The tag contains a line break.");
     case TagProblem::Comma:

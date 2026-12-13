@@ -30,7 +30,7 @@
 #include "accountsettings.h"
 #include "filetags.h"
 #include "localonlytagsdialog.h"
-#include "personaltagsyncstatus.h"
+#include "tagsyncstatus.h"
 
 #include <QCheckBox>
 #include <QDir>
@@ -160,7 +160,7 @@ private Q_SLOTS:
         const auto layout = settings.findChild<QVBoxLayout *>(QStringLiteral("verticalLayout_2"));
         const auto shortcutsPanel = settings.findChild<QWidget *>(QStringLiteral("accountShortcutsPanel"));
         const auto syncFoldersPanel = settings.findChild<QWidget *>(QStringLiteral("syncFoldersPanel"));
-        const auto personalTagsPanel = settings.findChild<QWidget *>(QStringLiteral("personalTagsPanel"));
+        const auto tagsPanel = settings.findChild<QWidget *>(QStringLiteral("tagsPanel"));
         const auto fileProviderPanel = settings.findChild<QWidget *>(QStringLiteral("fileProviderMaintenancePanel"));
         const auto encryptionPanel = settings.findChild<QWidget *>(QStringLiteral("encryptionPanel"));
         const auto connectionPanel = settings.findChild<QWidget *>(QStringLiteral("accountStatusPanel"));
@@ -168,7 +168,7 @@ private Q_SLOTS:
         QVERIFY(layout);
         QVERIFY(shortcutsPanel);
         QVERIFY(syncFoldersPanel);
-        QVERIFY(personalTagsPanel);
+        QVERIFY(tagsPanel);
         QVERIFY(fileProviderPanel);
         QVERIFY(qobject_cast<QFrame *>(fileProviderPanel));
         QVERIFY(encryptionPanel);
@@ -176,8 +176,8 @@ private Q_SLOTS:
         QVERIFY(accountActionsPanel);
 
         QVERIFY(layout->indexOf(shortcutsPanel) < layout->indexOf(syncFoldersPanel));
-        QVERIFY(layout->indexOf(syncFoldersPanel) < layout->indexOf(personalTagsPanel));
-        QVERIFY(layout->indexOf(personalTagsPanel) < layout->indexOf(fileProviderPanel));
+        QVERIFY(layout->indexOf(syncFoldersPanel) < layout->indexOf(tagsPanel));
+        QVERIFY(layout->indexOf(tagsPanel) < layout->indexOf(fileProviderPanel));
         QVERIFY(layout->indexOf(fileProviderPanel) < layout->indexOf(encryptionPanel));
         QVERIFY(layout->indexOf(encryptionPanel) < layout->indexOf(connectionPanel));
         QVERIFY(layout->indexOf(connectionPanel) < layout->indexOf(accountActionsPanel));
@@ -299,9 +299,9 @@ private Q_SLOTS:
         auto accountState = FakeAccountState(account);
         AccountSettings settings(&accountState);
 
-        const auto panel = settings.findChild<QWidget *>(QStringLiteral("personalTagsPanel"));
+        const auto panel = settings.findChild<QWidget *>(QStringLiteral("tagsPanel"));
         const auto checkBox = settings.findChild<QCheckBox *>(QStringLiteral("personalTagsEnabledCheckBox"));
-        const auto statusLabel = settings.findChild<QLabel *>(QStringLiteral("personalTagsStatusLabel"));
+        const auto statusLabel = settings.findChild<QLabel *>(QStringLiteral("tagsStatusLabel"));
         QVERIFY(panel);
         QVERIFY(checkBox);
         QVERIFY(statusLabel);
@@ -312,22 +312,22 @@ private Q_SLOTS:
         account->setCapabilities({{QStringLiteral("personal_tags"), QVariantMap{{QStringLiteral("api-version"), 1}}}});
         QVERIFY(!panel->isHidden());
         QVERIFY(checkBox->isChecked());
-        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+        QCOMPARE(statusLabel->text(), accountState.tagSyncStatus()->text());
 
         // The checkbox changes only this account's setting, and the status follows.
         checkBox->click();
         QVERIFY(!account->syncPersonalTags());
-        QCOMPARE(accountState.personalTagSyncStatus()->state(), PersonalTagSyncStatus::State::Disabled);
-        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+        QCOMPARE(accountState.tagSyncStatus()->state(), TagSyncStatus::State::Disabled);
+        QCOMPARE(statusLabel->text(), accountState.tagSyncStatus()->text());
 
         // A change of the setting elsewhere is shown, and a reported run updates the status.
         account->setSyncPersonalTags(true);
         QVERIFY(checkBox->isChecked());
-        auto result = PersonalTagSyncResult{};
+        auto result = TagSyncResult{};
         result.finishedAt = QDateTime::currentDateTimeUtc();
         result.failedItems = 1;
-        accountState.personalTagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
-        QCOMPARE(statusLabel->text(), accountState.personalTagSyncStatus()->text());
+        accountState.tagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
+        QCOMPARE(statusLabel->text(), accountState.tagSyncStatus()->text());
         QVERIFY(statusLabel->text().contains(QStringLiteral("could not be synchronized")));
 
         account->setCapabilities({});
@@ -344,15 +344,15 @@ private Q_SLOTS:
         auto accountState = FakeAccountState(account);
         AccountSettings settings(&accountState);
 
-        const auto button = settings.findChild<QPushButton *>(QStringLiteral("personalTagsLocalOnlyButton"));
+        const auto button = settings.findChild<QPushButton *>(QStringLiteral("tagsLocalOnlyButton"));
         QVERIFY(button);
         QVERIFY(button->isHidden());
 
-        auto result = PersonalTagSyncResult{};
+        auto result = TagSyncResult{};
         result.finishedAt = QDateTime::currentDateTimeUtc();
         result.localOnlyTags = {{QStringLiteral("a,b"), {QStringLiteral("/sync/one.txt"), QStringLiteral("/sync/two.txt")}},
                                 {QStringLiteral("trail "), {QStringLiteral("/sync/one.txt")}}};
-        accountState.personalTagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
+        accountState.tagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
         QVERIFY(!button->isHidden());
 
         button->click();
@@ -361,17 +361,61 @@ private Q_SLOTS:
         QCOMPARE(tree->topLevelItemCount(), 2);
         const auto *comma = tree->topLevelItem(0);
         QCOMPARE(comma->text(0), QStringLiteral("a,b"));
-        QCOMPARE(comma->text(1), LocalOnlyTagsDialog::reasonText(PersonalTagReconciler::TagProblem::Comma));
+        QCOMPARE(comma->text(1), LocalOnlyTagsDialog::reasonText(TagReconciler::TagProblem::Comma));
         QCOMPARE(comma->childCount(), 2);
         QCOMPARE(comma->child(0)->text(0), QDir::toNativeSeparators(QStringLiteral("/sync/one.txt")));
         QCOMPARE(comma->child(1)->text(0), QDir::toNativeSeparators(QStringLiteral("/sync/two.txt")));
-        QCOMPARE(tree->topLevelItem(1)->text(1), LocalOnlyTagsDialog::reasonText(PersonalTagReconciler::TagProblem::OuterWhitespace));
+        QCOMPARE(tree->topLevelItem(1)->text(1), LocalOnlyTagsDialog::reasonText(TagReconciler::TagProblem::OuterWhitespace));
         tree->window()->close();
 
         // Once the tags are gone, the button is hidden again.
         result.localOnlyTags.clear();
-        accountState.personalTagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
+        accountState.tagSyncStatus()->setFolderResult(QStringLiteral("folder"), result);
         QVERIFY(button->isHidden());
+    }
+
+    void test_systemTagCheckboxesFollowCapabilitiesAndSettings()
+    {
+        if (!FileTags::isLocalStorageSupported()) {
+            QSKIP("Local tags cannot be stored on this platform");
+        }
+        auto account = accountWithFakeNetworkAccessManager();
+        auto accountState = FakeAccountState(account);
+        AccountSettings settings(&accountState);
+        const auto panel = settings.findChild<QWidget *>(QStringLiteral("tagsPanel"));
+        const auto personal = settings.findChild<QCheckBox *>(QStringLiteral("personalTagsEnabledCheckBox"));
+        const auto shared = settings.findChild<QCheckBox *>(QStringLiteral("sharedTagsEnabledCheckBox"));
+        const auto hidden = settings.findChild<QCheckBox *>(QStringLiteral("hiddenTagsEnabledCheckBox"));
+        const auto note = settings.findChild<QLabel *>(QStringLiteral("hiddenTagsNoteLabel"));
+        QVERIFY(panel && personal && shared && hidden && note);
+
+        const auto systemTagsCapability = [](bool hiddenTags) {
+            return QVariantMap{{QStringLiteral("systemtags_sync"),
+                                QVariantMap{{QStringLiteral("api-version"), 1}, {QStringLiteral("ready"), true}, {QStringLiteral("hidden-tags"), hiddenTags}}}};
+        };
+
+        // A non-admin: shared tags only.
+        account->setCapabilities(systemTagsCapability(false));
+        QVERIFY(!panel->isHidden());
+        QVERIFY(personal->isHidden());
+        QVERIFY(!shared->isHidden());
+        QVERIFY(shared->isChecked());
+        QVERIFY(hidden->isHidden());
+        QVERIFY(note->isHidden());
+
+        // An admin also gets the hidden tags option, off by default and tied to shared tags.
+        account->setCapabilities(systemTagsCapability(true));
+        QVERIFY(!hidden->isHidden());
+        QVERIFY(!note->isHidden());
+        QVERIFY(!hidden->isChecked());
+        QVERIFY(hidden->isEnabled());
+        hidden->click();
+        QVERIFY(account->syncHiddenTags());
+
+        shared->click();
+        QVERIFY(!account->syncSharedTags());
+        QVERIFY(!hidden->isEnabled());
+        QCOMPARE(accountState.tagSyncStatus()->state(), TagSyncStatus::State::Disabled);
     }
 
     void test_accountShortcutButtonsEmitAccountSpecificRequests()

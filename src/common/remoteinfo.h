@@ -9,10 +9,13 @@
 
 #include "folderquota.h"
 #include "common/remotepermissions.h"
+#include "common/remotesystemtag.h"
 #include "common/syncitemenums.h"
 
 #include <QString>
 #include <QByteArray>
+
+#include <optional>
 
 namespace OCC {
 
@@ -55,6 +58,12 @@ struct RemoteInfo
     QString livePhotoFile;
 
     FolderQuota folderQuota;
+
+    /// The system tags of the entry; std::nullopt if they were not requested.
+    std::optional<RemoteSystemTags> systemTags;
+    /// The values of `st:systemtags-etag` and `st:hidden-systemtags-etag`; std::nullopt if not served.
+    std::optional<QByteArray> systemTagsEtag;
+    std::optional<QByteArray> hiddenSystemTagsEtag;
 };
 
 }

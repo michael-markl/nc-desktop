@@ -25,7 +25,7 @@ namespace OCC {
 
 class AccountState;
 class Account;
-class PersonalTagSyncStatus;
+class TagSyncStatus;
 class AccountApp;
 class RemoteWipe;
 
@@ -91,7 +91,7 @@ public:
     AccountPtr account() const;
 
     /// The state of personal tag synchronization across the account's sync folders.
-    [[nodiscard]] PersonalTagSyncStatus *personalTagSyncStatus() const;
+    [[nodiscard]] TagSyncStatus *tagSyncStatus() const;
 
     ConnectionStatus connectionStatus() const;
     QStringList connectionErrors() const;
@@ -250,7 +250,7 @@ private:
      */
     RemoteWipe *_remoteWipe = nullptr;
     /// Created on first use, from the account the state has then.
-    mutable PersonalTagSyncStatus *_personalTagSyncStatus = nullptr;
+    mutable TagSyncStatus *_tagSyncStatus = nullptr;
 
     /**
      * Holds the App names and URLs available on the server
