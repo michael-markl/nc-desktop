@@ -122,6 +122,8 @@ set(client_SRCS
     ignorelisteditor.cpp
     ignorelisttablewidget.h
     ignorelisttablewidget.cpp
+    localonlytagsdialog.h
+    localonlytagsdialog.cpp
     lockwatcher.h
     lockwatcher.cpp
     logbrowser.h
@@ -146,6 +148,10 @@ set(client_SRCS
     owncloudsetupwizard.cpp
     passwordinputdialog.h
     passwordinputdialog.cpp
+    personaltagssettingspanel.h
+    personaltagssettingspanel.cpp
+    personaltagsyncstatus.h
+    personaltagsyncstatus.cpp
     selectivesyncdialog.h
     selectivesyncdialog.cpp
     settingsdialog.h

@@ -2249,6 +2249,18 @@ void FolderMan::slotProcessFileIdsPushNotification(Account *account, const QList
     }
 }
 
+void FolderMan::slotProcessPersonalTagsPushNotification(Account *account)
+{
+    for (auto folder : std::as_const(_folderMap)) {
+        if (folder->accountState()->account() != account || !folder->syncEngine().syncOptions()._syncPersonalTags) {
+            continue;
+        }
+
+        qCInfo(lcFolderMan).nospace() << "scheduling sync folder=" << folder->alias() << " account=" << account->displayName() << " reason=personal_tags";
+        scheduleFolder(folder);
+    }
+}
+
 void FolderMan::slotConnectToPushNotifications(const AccountPtr &account)
 {
     const auto pushNotifications = account->pushNotifications();
@@ -2257,6 +2269,7 @@ void FolderMan::slotConnectToPushNotifications(const AccountPtr &account)
         qCInfo(lcFolderMan) << "Push notifications ready";
         connect(pushNotifications, &PushNotifications::filesChanged, this, &FolderMan::slotProcessFilesPushNotification, Qt::UniqueConnection);
         connect(pushNotifications, &PushNotifications::fileIdsChanged, this, &FolderMan::slotProcessFileIdsPushNotification, Qt::UniqueConnection);
+        connect(pushNotifications, &PushNotifications::personalTagsChanged, this, &FolderMan::slotProcessPersonalTagsPushNotification, Qt::UniqueConnection);
     }
 }
 
