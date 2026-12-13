@@ -68,6 +68,17 @@ jobs:
       - name: Run all tests
         run: su -c 'cd build && xvfb-run ctest --output-on-failure' test
 
+  update-feed-script:
+    name: Update feed script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Test the script that writes the update feeds
+        run: python3 -m unittest discover -s admin/tagscloud -v
+
   appimage:
     name: Linux AppImage
     runs-on: ubuntu-latest
