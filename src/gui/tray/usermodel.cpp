@@ -66,7 +66,7 @@ enum class SyncIssueKind {
     Error,
 };
 
-OCC::SyncResult::Status determineSyncStatus(const OCC::SyncResult &syncResult)
+OCC::SyncResult::Status determineTraySyncStatus(const OCC::SyncResult &syncResult)
 {
     const auto status = syncResult.status();
 
@@ -98,7 +98,7 @@ SyncStatusInfo syncStatusForAccount(const OCC::AccountStatePtr &accountState)
         }
 
         hasConfiguredSyncSource = true;
-        const auto state = determineSyncStatus(folder->syncResult());
+        const auto state = determineTraySyncStatus(folder->syncResult());
 
         switch (state) {
         case OCC::SyncResult::Error:
@@ -292,7 +292,7 @@ SyncIssueKind syncIssueKindForAccount(const OCC::AccountStatePtr &accountState)
         if (folder->accountState() != accountState.data()) {
             continue;
         }
-        result = strongestSyncIssueKind(result, syncIssueKindForSyncResult(determineSyncStatus(folder->syncResult())));
+        result = strongestSyncIssueKind(result, syncIssueKindForSyncResult(determineTraySyncStatus(folder->syncResult())));
         if (result == SyncIssueKind::Error) {
             return result;
         }
