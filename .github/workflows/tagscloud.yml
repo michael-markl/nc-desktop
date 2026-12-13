@@ -71,6 +71,8 @@ jobs:
   appimage:
     name: Linux AppImage
     runs-on: ubuntu-latest
+    outputs:
+      appimage-name: ${{ steps.build-appimage.outputs.APPIMAGE_NAME }}
     container: ghcr.io/nextcloud/continuous-integration-client-appimage-qt6:client-appimage-el9-6.11.2-5
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -100,7 +102,7 @@ jobs:
             export CMAKE_C_COMPILER_LAUNCHER=ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache
             ccache --zero-stats
           fi
-          BUILDNR=${GITHUB_RUN_ID} VERSION_SUFFIX=tagscloud BUILD_UPDATER=OFF DESKTOP_CLIENT_ROOT=`pwd` APPNAME=Tagscloud EXECUTABLE_NAME=tagscloud QT_BASE_DIR=/root/linux-gcc-x86_64 /bin/bash -c "./admin/linux/build-appimage.sh"
+          BUILDNR=${GITHUB_RUN_ID} VERSION_SUFFIX=-dev BUILD_UPDATER=OFF DESKTOP_CLIENT_ROOT=`pwd` APPNAME=Tagscloud EXECUTABLE_NAME=tagscloud QT_BASE_DIR=/root/linux-gcc-x86_64 /bin/bash -c "./admin/linux/build-appimage.sh"
       - name: Compiler cache statistics
         if: always()
         run: command -v ccache > /dev/null && ccache --show-stats || true
@@ -122,36 +124,15 @@ jobs:
     needs: appimage
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tagscloud-appimage
-      - name: Install runtime dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb imagemagick libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libnss3
-      - name: Start the client and take a screenshot
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: 1
-        run: |
-          appimage=$(ls ./*.AppImage)
-          chmod +x "$appimage"
-          cat > smoke.sh <<'SCRIPT'
-          set -ex
-          "$1" --version | tee version.txt
-          grep -q "Tagscloud" version.txt
-          "$1" --logfile client.log --logdebug &
-          sleep 30
-          import -window root screenshot.png
-          SCRIPT
-          xvfb-run -a -s "-screen 0 1280x800x24" bash smoke.sh "$appimage"
-          # Job logs are readable where artifact downloads are not, so the screenshot also goes to the log.
-          echo "SCREENSHOT-BEGIN"; base64 -w0 screenshot.png; echo; echo "SCREENSHOT-END"
-      - name: Upload screenshot
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          path: dist
+      - uses: ./.github/actions/tagscloud-smoke-test
         with:
-          name: tagscloud-smoke-test
-          path: |
-            screenshot.png
-            version.txt
-            client.log
+          appimage: dist/${{ needs.appimage.outputs.appimage-name }}
+          artifact-name: tagscloud-smoke-test

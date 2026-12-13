@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+name: Tagscloud AppImage smoke test
+description: Starts the AppImage under a virtual display, checks the version it reports and records a screenshot of its first window.
+
+inputs:
+  appimage:
+    description: Path of the AppImage to start.
+    required: true
+  expected-version:
+    description: The version the client has to report, for example 35.0.5-tagscloud.1. Any version is accepted when empty.
+    required: false
+    default: ''
+  artifact-name:
+    description: Name of the artifact with the screenshot, the version output and the client log.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install runtime dependencies
+      shell: bash
+      run: |
+        # The runner's Microsoft package source is not needed here and sometimes refuses requests.
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends xvfb imagemagick libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libnss3
+    - name: Start the client and take a screenshot
+      shell: bash
+      env:
+        APPIMAGE: ${{ inputs.appimage }}
+        EXPECTED_VERSION: ${{ inputs.expected-version }}
+        APPIMAGE_EXTRACT_AND_RUN: 1
+      run: |
+        chmod +x "$APPIMAGE"
+        cat > smoke.sh <<'SCRIPT'
+        set -ex
+        "$1" --version | tee version.txt
+        grep -q "Tagscloud" version.txt
+        if [ -n "$EXPECTED_VERSION" ]; then grep -qxF "Tagscloud version $EXPECTED_VERSION" version.txt; fi
+        "$1" --logfile client.log --logdebug &
+        sleep 30
+        import -window root screenshot.png
+        SCRIPT
+        xvfb-run -a -s "-screen 0 1280x800x24" bash smoke.sh "$(realpath "$APPIMAGE")"
+        # Job logs are readable where artifact downloads are not, so the screenshot also goes to the log.
+        echo "SCREENSHOT-BEGIN"; base64 -w0 screenshot.png; echo; echo "SCREENSHOT-END"
+    - name: Upload screenshot
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          screenshot.png
+          version.txt
+          client.log
