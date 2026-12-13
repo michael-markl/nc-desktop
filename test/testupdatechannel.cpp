@@ -18,10 +18,7 @@
 #include "theme.h"
 
 // The goal of this test is to check whether the correct update channel is used when
-// multiple accounts are set up.
-//
-// Note: The behaviour for a branded client isn't tested, because there is no
-//       sane way, to have that reported (yet).
+// multiple accounts are set up. A branded client only offers the default channel.
 //
 class TestUpdateChannel : public QObject
 {
@@ -58,6 +55,13 @@ private Q_SLOTS:
         {
             auto config = OCC::ConfigFile();
             config.setUpdateChannel(UpdateChannel::Beta.toString());
+        }
+
+        // A branded client only offers the default channel, whatever was chosen.
+        if (OCC::Theme::instance()->isBranded()) {
+            QCOMPARE(OCC::ConfigFile().validUpdateChannels(), QStringList{UpdateChannel::defaultUpdateChannel().toString()});
+            QCOMPARE(OCC::ConfigFile().currentUpdateChannel(), UpdateChannel::defaultUpdateChannel().toString());
+            return;
         }
 
         {

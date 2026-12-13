@@ -676,6 +676,8 @@ private:
     Theme &operator=(Theme const &);
 
     [[nodiscard]] QString developerStringInfo() const;
+    /// States that this client is an unofficial fork of the Nextcloud desktop client.
+    [[nodiscard]] QString forkNotice() const;
 
     void updateMultipleOverrideServers();
     void connectToPaletteSignal() const;
