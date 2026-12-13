@@ -71,6 +71,11 @@ Q_SIGNALS:
     void fileIdsChanged(OCC::Account *account, const QList<qint64> &fileIds);
 
     /**
+     * Will be emitted if the personal tags of the account's user changed on the server
+     */
+    void personalTagsChanged(OCC::Account *account);
+
+    /**
      * Will be emitted if activities have been changed on the server
      */
     void activitiesChanged(OCC::Account *account);
