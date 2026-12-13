@@ -51,7 +51,7 @@ QUrl Updater::updateUrl()
     updateBaseUrl = QUrl(QString::fromLocal8Bit(qgetenv("OCC_UPDATE_URL")));
 #endif
     if (updateBaseUrl.isEmpty()) {
-        updateBaseUrl = QUrl(QLatin1String(APPLICATION_UPDATE_URL));
+        updateBaseUrl = QUrl(Theme::instance()->updateCheckUrl());
     }
     if (!updateBaseUrl.isValid() || updateBaseUrl.host() == ".") {
         return QUrl();
