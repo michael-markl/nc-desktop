@@ -607,7 +607,11 @@ bool Theme::monoIconsAvailable() const
 
 QString Theme::updateCheckUrl() const
 {
-    return APPLICATION_UPDATE_URL;
+#ifdef APPLICATION_UPDATE_URL
+    return QString::fromUtf8(APPLICATION_UPDATE_URL);
+#else
+    return {};
+#endif
 }
 
 qint64 Theme::newBigFolderSizeLimit() const
@@ -662,7 +666,7 @@ QString Theme::gitSHA1() const
     QString devString;
 #ifdef GIT_SHA1
     const QString githubPrefix(QLatin1String(
-        "https://github.com/nextcloud/desktop/commit/"));
+        "https://github.com/michael-markl/tagscloud-desktop/commit/"));
     const QString gitSha1(QLatin1String(GIT_SHA1));
     //: %1 is the full Git commit URL. %2 is the abbreviated Git revision. %3 is the build date.
     //: %4 is the build time. %5 is the Qt version. %6 is the TLS library version.
@@ -693,15 +697,24 @@ QString Theme::aboutInfo() const
 
 QString Theme::about() const
 {
-    const auto devString = developerStringInfo();
+    return developerStringInfo() + forkNotice();
+}
 
-    return devString;
+QString Theme::forkNotice() const
+{
+    using namespace Qt::StringLiterals;
+
+    //: %1 is the application name, %2 the web address of the Nextcloud desktop client's source code
+    return tr("<p>%1 is an unofficial fork of the <a href=\"%2\">Nextcloud desktop client</a> with tag synchronization. "
+              "It contains modifications and is not provided or supported by Nextcloud GmbH.</p>")
+        .arg(QString::fromUtf8(APPLICATION_NAME), u"https://github.com/nextcloud/desktop"_s);
 }
 
 QString Theme::aboutDetails() const
 {
     QString devString;
     devString = developerStringInfo();
+    devString += forkNotice();
 
     devString += tr("<p>This release was supplied by %1.</p>")
               .arg(APPLICATION_VENDOR);

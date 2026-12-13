@@ -4,24 +4,27 @@
 #
 # keep the application name and short name the same or different for dev and prod build
 # or some migration logic will behave differently for each build
+#
+# Tagscloud: an unofficial fork of the Nextcloud desktop client with tag synchronization.
+# It uses its own name, IDs and icons so it can be installed next to the official client.
 if(NEXTCLOUD_DEV)
-    set( APPLICATION_NAME       "NextcloudDev" )
-    set( APPLICATION_SHORTNAME  "NextcloudDev" )
-    set( APPLICATION_EXECUTABLE "nextclouddev" )
-    set( APPLICATION_ICON_NAME  "Nextcloud" )
+    set( APPLICATION_NAME       "TagscloudDev" )
+    set( APPLICATION_SHORTNAME  "TagscloudDev" )
+    set( APPLICATION_EXECUTABLE "tagsclouddev" )
+    set( APPLICATION_ICON_NAME  "Tagscloud" )
 else()
-    set( APPLICATION_NAME       "Nextcloud" )
-    set( APPLICATION_SHORTNAME  "Nextcloud" )
-    set( APPLICATION_EXECUTABLE "nextcloud" )
+    set( APPLICATION_NAME       "Tagscloud" )
+    set( APPLICATION_SHORTNAME  "Tagscloud" )
+    set( APPLICATION_EXECUTABLE "tagscloud" )
     set( APPLICATION_ICON_NAME  "${APPLICATION_SHORTNAME}" )
 endif()
 
 set( APPLICATION_CONFIG_NAME "${APPLICATION_EXECUTABLE}" )
-set( APPLICATION_DOMAIN     "nextcloud.com" )
-set( APPLICATION_VENDOR     "Nextcloud GmbH" )
-set( APPLICATION_UPDATE_URL "https://updates.nextcloud.org/client/" CACHE STRING "URL for updater" )
+set( APPLICATION_DOMAIN     "michael-markl.de" )
+set( APPLICATION_VENDOR     "Tagscloud" )
+set( APPLICATION_UPDATE_URL "" CACHE STRING "URL for updater" )
 set(APPLICATION_SPARKLE_PUBLIC_ED_KEY "c3RcfDWDayvsYSZW8FhZN1UOJhvPVN30zleb4zOqbtU=" CACHE STRING "Base64-encoded Sparkle EdDSA public key for macOS updates")
-set( APPLICATION_HELP_URL   "" CACHE STRING "URL for the help menu" )
+set( APPLICATION_HELP_URL   "https://github.com/michael-markl/tagscloud-desktop" CACHE STRING "URL for the help menu" )
 
 # Default macOS builds (Nextcloud + NextcloudDev) use the Icon Composer (.icon)
 # format for the app icon. That format can only be compiled by a recent enough
@@ -82,15 +85,19 @@ endif()
 set( APPLICATION_ICON_SET   "SVG" )
 set( APPLICATION_SERVER_URL "" CACHE STRING "URL for the server to use. If entered, the UI field will be pre-filled with it" )
 set( APPLICATION_SERVER_URL_ENFORCE ON ) # If set and APPLICATION_SERVER_URL is defined, the server can only connect to the pre-defined URL
-set( APPLICATION_REV_DOMAIN "com.nextcloud.desktopclient" )
-set( APPLICATION_REV_DOMAIN_DBUS "desktopclient.nextcloud.com" )
-set( DEVELOPMENT_TEAM "NKUJUXUJ3B" CACHE STRING "Apple Development Team ID" )
-set( APPLICATION_VIRTUALFILE_SUFFIX "nextcloud" CACHE STRING "Virtual file suffix (not including the .)")
+set( APPLICATION_REV_DOMAIN "de.michael-markl.tagscloud" )
+set( APPLICATION_REV_DOMAIN_DBUS "tagscloud.michael_markl.de" )
+# The fork has no Apple team. The macOS client derives its App Group and the Finder extension's
+# identities from a team ID, so a placeholder keeps them consistent; the Finder extension only
+# works in builds signed with a real team ID passed here.
+set( DEVELOPMENT_TEAM "0000000000" CACHE STRING "Apple Development Team ID" )
+set( APPLICATION_VIRTUALFILE_SUFFIX "tagscloud" CACHE STRING "Virtual file suffix (not including the .)")
 set( APPLICATION_OCSP_STAPLING_ENABLED OFF )
 set( APPLICATION_FORBID_BAD_SSL OFF )
 
-set( LINUX_PACKAGE_SHORTNAME "nextcloud" )
-set( LINUX_APPLICATION_ID "${APPLICATION_REV_DOMAIN}.${LINUX_PACKAGE_SHORTNAME}")
+set( LINUX_PACKAGE_SHORTNAME "tagscloud" )
+# D-Bus and Flatpak names do not allow hyphens, so Linux uses an underscore.
+set( LINUX_APPLICATION_ID "de.michael_markl.tagscloud")
 if(LINUX)
     set( APPLICATION_ICON_NAME "${LINUX_APPLICATION_ID}" )
 endif()
@@ -104,7 +111,7 @@ set( MAC_INSTALLER_BACKGROUND_FILE "${CMAKE_SOURCE_DIR}/admin/osx/installer-back
 # set( APPLICATION_LICENSE    "${OEM_THEME_DIR}/license.txt )
 
 ## Updater options
-option( BUILD_UPDATER "Build updater" ON )
+option( BUILD_UPDATER "Build updater" OFF )
 
 option( WITH_PROVIDERS "Build with providers list" ON )
 
@@ -118,7 +125,7 @@ option( DO_NOT_USE_PROXY "Do not use system wide proxy, instead always do a dire
 option( WIN_DISABLE_USERNAME_PREFILL "Do not prefill the Windows user name when creating a new account" OFF )
 
 ## Theming options
-set(NEXTCLOUD_BACKGROUND_COLOR "#0082c9" CACHE STRING "Default Nextcloud background color")
+set(NEXTCLOUD_BACKGROUND_COLOR "#4242ff" CACHE STRING "Default Nextcloud background color")
 set( APPLICATION_WIZARD_HEADER_BACKGROUND_COLOR ${NEXTCLOUD_BACKGROUND_COLOR} CACHE STRING "Hex color of the wizard header background")
 set( APPLICATION_WIZARD_HEADER_TITLE_COLOR "#ffffff" CACHE STRING "Hex color of the text in the wizard header")
 option( APPLICATION_WIZARD_USE_CUSTOM_LOGO "Use the logo from ':/client/theme/colored/wizard_logo.(png|svg)' else the default application icon is used" ON )
