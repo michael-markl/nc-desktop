@@ -3,108 +3,64 @@
   - SPDX-FileCopyrightText: 2011 Nextcloud GmbH and Nextcloud contributors
   - SPDX-License-Identifier: GPL-2.0-or-later
 -->
-# Nextcloud Desktop Client
+# Tagscloud
 
-[![REUSE status](https://api.reuse.software/badge/github.com/nextcloud/desktop)](https://api.reuse.software/info/github.com/nextcloud/desktop)
+Tagscloud is an unofficial fork of the [Nextcloud desktop client](https://github.com/nextcloud/desktop) that also synchronizes file tags, on Linux and macOS. It is not provided or supported by Nextcloud GmbH.
 
-The Nextcloud Desktop Client is an app to synchronize files from Nextcloud Server with your computer available for Windows, macOS and Linux.
+Apart from tags and a few fixes, Tagscloud syncs files like the Nextcloud desktop client it is based on. Each release is an upstream release plus a small series of changes on top.
 
-<p align="center">
-    <img src="doc/images/main_dialog_christine.png" alt="Desktop Client on Windows" width="450">
-</p>
+## What it adds
+
+- **Personal tags:** the tags of local files (Finder tags on macOS, `user.xdg.tags` as used by Dolphin on Linux) are kept in step with your personal tags on the server. They need the `personal_tags` server app.
+- **Shared tags:** the server's system tags, the collaborative tags of the Files app, appear locally as `shared/Name`. Admins can opt in to hidden system tags as `hidden/Name`. They need the `systemtags_sync` server app.
+- **Tags that stay local:** local tags the server cannot take are never removed. The settings list them with the reason and the files that have them.
+
+Both server apps live in [personal-tags-for-nextcloud](https://github.com/michael-markl/personal-tags-for-nextcloud), which also has the end-to-end tests of the whole setup. Turn tag synchronization on per account in the settings, under "Tags". [`doc/personal-tags.md`](doc/personal-tags.md) describes how the client synchronizes tags.
 
 ## Downloads 🚀
-For the latest stable and recommended version, please refer to [the official download page](https://nextcloud.com/install/#install-clients).
 
-## Help 🛟
-You can find [the user, administration and developer manuals for the desktop client](https://docs.nextcloud.com/#desktop) on our central documentation site.
+Get the latest version from the [releases page](https://github.com/michael-markl/tagscloud-desktop/releases):
 
-## Contributing 🫴
-- Make sure to follow our [guidelines for contributing](https://github.com/nextcloud/desktop/blob/98690b1e9141f2c602c9b4583c1f9ed16b95a309/CONTRIBUTING.md) to this repository.
-- Don't forget to read our [Code of Conduct](https://nextcloud.com/community/code-of-conduct/). This document offers some guidance to ensure Nextcloud participants can cooperate effectively in a positive and inspiring atmosphere and to explain how together we can strengthen and support each other.
+- **Linux:** `Tagscloud-<version>-x86_64.AppImage`. Make it executable, then start it.
+- **macOS on Apple silicon:** `Tagscloud-<version>.dmg`. Drag Tagscloud to Applications. The app is not notarized: on its first start, open it with right-click → Open, or allow it under System Settings → Privacy & Security.
 
-## Join the team 👪
-There are many ways to contribute, of which development is only one! Find out [how to get involved](https://nextcloud.com/contribute/), including as a translator, designer, tester, helping others, and much more! 😍
+There is no Windows version: Windows has no local tags that the client could synchronize.
 
-## Help testing 🔬
-Download and install the client:
+`SHA256SUMS.txt` in each release holds the checksums of the files.
 
-- [All releases](https://github.com/nextcloud-releases/desktop/releases)<br>
-- [Daily builds](https://download.nextcloud.com/desktop/daily)
+### Next to the Nextcloud desktop client
+
+Tagscloud has its own name, configuration and identifiers, so it can be installed next to the official client. On its first start, it takes over the accounts and sync folders of an installed Nextcloud desktop client and tells you so. Then quit the Nextcloud desktop client and turn off its start at login, or uninstall it: two clients that sync the same folders get in each other's way.
+
+### Updates
+
+Tagscloud checks for new releases. On Linux it tells you about a new release and links to it. On macOS it downloads and installs the update itself, if the app is in `/Applications`; the update has to carry the signature of this project's release key.
+
+## Versions and branches
+
+A release is called `<upstream version>-tagscloud.<n>`, for example `35.0.5-tagscloud.2` for the second Tagscloud release based on the Nextcloud desktop client 35.0.5.
+
+- **`stable`** is the upstream release tag plus the Tagscloud changes as a series of commits on top. It is rebased when a new upstream release comes out, so its history is rewritten then.
+- **Releases** are made from `stable` with the "Tagscloud release" workflow. They are tagged `v<version>`.
+- **Upstream releases** are checked daily by the "Tagscloud upstream check" workflow, which rebases the series onto a new release on a `ci/upstream-v<version>` branch and runs CI there.
 
 ## Reporting issues 🐛
-If you find any bugs or have any suggestion for improvement, please
-[open an issue in this repository](https://github.com/nextcloud/desktop/issues).
 
-## Bug fixing and development 🛠️
+Report problems with tag synchronization in [personal-tags-for-nextcloud](https://github.com/michael-markl/personal-tags-for-nextcloud/issues). Report problems that also happen with the official client [to the Nextcloud desktop client](https://github.com/nextcloud/desktop/issues), and only if you can reproduce them there.
 
-> [!TIP]
-> For contributors on macOS, see the [macOS development guide](./doc/macOS-development.md).
+## Building 🛠️
 
-> [!NOTE]  
-> Find the system requirements and instructions on [how to work with KDE Craft in our desktop client blueprints repository](https://github.com/nextcloud/craft-blueprints-nextcloud/).
-
-### System requirements
-- Windows 10, Windows 11, macOS 13 Ventura (or newer) or Linux
-- [🔽 Inkscape (to generate icons)](https://inkscape.org/release/)
-- Developer tools: cmake, clang/gcc/g++:
-- Qt6 since 3.14, Qt5 for earlier versions
-- OpenSSL
-- [🔽 QtKeychain](https://github.com/frankosterfeld/qtkeychain)
-- SQLite
-- [Xcode](https://developer.apple.com/xcode/) (only on macOS)
-
-Optional recommendations:
-
-- [Qt Creator IDE](https://www.qt.io/product/development-tools)
-- [delta: A viewer for git and diff output](https://github.com/dandavison/delta)
-
-### Build
-
-Step by step instructions on how to build the client to contribute.
-
-1. Clone the Github repository: `git clone https://github.com/nextcloud/desktop.git`
-2. Create build directory: `mkdir <build directory>`
-3. Navigate into build directory: `cd <build directory>`
-4. Compile: `cmake -S <cloned desktop repo> -B build -DCMAKE_PREFIX_PATH=<dependencies> -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX=. -DNEXTCLOUD_DEV=ON`
-
-> [!TIP]
-> The cmake variable NEXTCLOUD_DEV allows you to run your own build of the client while developing in parallel with an installed version of the client.
-
-Then you might continue with these steps:
-	
-1. 🐛 [Pick a good first issue](https://github.com/nextcloud/desktop/labels/good%20first%20issue)
-2. 👩‍🔧 Create a branch and make your changes. Remember to sign off your commits using `git commit -sm "Your commit message"`
-3. ⬆ Create a [pull request](https://opensource.guide/how-to-contribute/#opening-a-pull-request) and `@mention` the people from the issue to eview
-4. 👍 Fix things that come up during a review
-5. 🎉 Wait for it to get merged!
-
-### Test servers
-
-The easiest way to have a local Nextcloud server to develop, debug and test the client against is [the Nextcloud Docker image](https://github.com/nextcloud/docker).
-The following example shows how to deploy a Nextcloud Docker container on the local host which will be removed again as soon as the command is interrupted.
-Note that this requires Docker to be installed in your developer environment.
+Tagscloud builds like the Nextcloud desktop client; see its [README](https://github.com/nextcloud/desktop#readme) for the requirements and the [macOS development guide](./doc/macOS-development.md). In short:
 
 ```bash
-docker run \
-    --rm \
-    --publish 8080:80 \
-    --env SQLITE_DATABASE=nextcloud.sqlite \
-    --env NEXTCLOUD_ADMIN_USER=admin \
-    --env NEXTCLOUD_ADMIN_PASSWORD=admin \
-    nextcloud
+git clone https://github.com/michael-markl/tagscloud-desktop.git
+cmake -S tagscloud-desktop -B build -DCMAKE_PREFIX_PATH=<dependencies> -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX=. -DNEXTCLOUD_DEV=ON
+cmake --build build
 ```
 
-This simple test server already suffices in the most cases. For more advanced server test deployments we also recommend [Nextcloud development environment on Docker Compose](https://nextcloud.github.io/nextcloud-docker-dev/).
+With `NEXTCLOUD_DEV`, the build is called TagscloudDev and can run next to an installed Tagscloud.
 
-## Get in touch 💬
-* [📋 Forum](https://help.nextcloud.com)
-* [🐘 Mastodon](https://mastodon.xyz/@nextcloud)
-* [🔗 LinkedIn](https://www.linkedin.com/company/nextcloud-gmbh/)
-* [🦋 Bluesky](https://bsky.app/profile/nextcloud.bsky.social)
-* [👥 Facebook](https://www.facebook.com/nextclouders)
-
-You can also [get professional support for Nextcloud and the desktop client](https://nextcloud.com/support)!
+To test against a server with the two apps, see `e2e/run.sh` in [personal-tags-for-nextcloud](https://github.com/michael-markl/personal-tags-for-nextcloud): it starts such a server in Docker.
 
 ## License 📜
 
