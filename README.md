@@ -15,7 +15,7 @@ Apart from tags and a few fixes, Tagscloud syncs files like the Nextcloud deskto
 - **Shared tags:** the server's system tags, the collaborative tags of the Files app, appear locally as `shared/Name`. Admins can opt in to hidden system tags as `hidden/Name`. They need the `systemtags_sync` server app.
 - **Tags that stay local:** local tags the server cannot take are never removed. The settings list them with the reason and the files that have them.
 
-Both server apps live in [personal-tags-for-nextcloud](https://github.com/michael-markl/personal-tags-for-nextcloud), which also has the end-to-end tests of the whole setup. Turn tag synchronization on per account in the settings, under "Tags". [`doc/personal-tags.md`](doc/personal-tags.md) describes how the client synchronizes tags.
+Both server apps live in [advanced-tags-for-nextcloud](https://github.com/michael-markl/advanced-tags-for-nextcloud), which also has the end-to-end tests of the whole setup. Turn tag synchronization on per account in the settings, under "Tags". [`doc/personal-tags.md`](doc/personal-tags.md) describes how the client synchronizes tags.
 
 ## Downloads 🚀
 
@@ -46,7 +46,7 @@ A release is called `<upstream version>-tagscloud.<n>`, for example `35.0.5-tags
 
 ## Reporting issues 🐛
 
-Report problems with tag synchronization in [personal-tags-for-nextcloud](https://github.com/michael-markl/personal-tags-for-nextcloud/issues). Report problems that also happen with the official client [to the Nextcloud desktop client](https://github.com/nextcloud/desktop/issues), and only if you can reproduce them there.
+Report problems with tag synchronization in [advanced-tags-for-nextcloud](https://github.com/michael-markl/advanced-tags-for-nextcloud/issues). Report problems that also happen with the official client [to the Nextcloud desktop client](https://github.com/nextcloud/desktop/issues), and only if you can reproduce them there.
 
 ## Building 🛠️
 
@@ -60,7 +60,7 @@ cmake --build build
 
 With `NEXTCLOUD_DEV`, the build is called TagscloudDev and can run next to an installed Tagscloud.
 
-To test against a server with the two apps, see `e2e/run.sh` in [personal-tags-for-nextcloud](https://github.com/michael-markl/personal-tags-for-nextcloud): it starts such a server in Docker.
+To test against a server with the two apps, see `e2e/run.sh` in [advanced-tags-for-nextcloud](https://github.com/michael-markl/advanced-tags-for-nextcloud): it starts such a server in Docker.
 
 ## License 📜
 

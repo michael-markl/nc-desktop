@@ -5,7 +5,7 @@
 
 # Tag synchronization
 
-This document describes how the classic sync engine keeps the local tags of synced files (Dolphin on Linux, Finder on macOS) in step with the user's *personal tags* on the server, and with the server's *system tags* (see [System tags](#system-tags)). Personal tags are stored by the [personal tags server app](https://github.com/michael-markl/personal-tags-for-nextcloud), which also shows them in the Files web interface. The document covers the server API the client uses, where the code runs in a sync run, the reconcile rules, and the rules that keep tag synchronization from removing data the user did not ask to remove.
+This document describes how the classic sync engine keeps the local tags of synced files (Dolphin on Linux, Finder on macOS) in step with the user's *personal tags* on the server, and with the server's *system tags* (see [System tags](#system-tags)). Personal tags are stored by the [personal tags server app](https://github.com/michael-markl/advanced-tags-for-nextcloud), which also shows them in the Files web interface. The document covers the server API the client uses, where the code runs in a sync run, the reconcile rules, and the rules that keep tag synchronization from removing data the user did not ask to remove.
 
 Synchronizing tag colors is out of scope. Colors that macOS keeps next to a tag are preserved, but never sent to the server or read from it.
 
@@ -181,7 +181,7 @@ The tests check each of these:
 
 ## System tags
 
-The server's system tags (the collaborative tags of the Files app) are synchronized when the server has the system tags sync app, which adds a system tag ETag per file and folder (see [systemtags-sync.md](https://github.com/michael-markl/personal-tags-for-nextcloud/blob/main/doc/systemtags-sync.md)). Local tags carry their kind in a prefix:
+The server's system tags (the collaborative tags of the Files app) are synchronized when the server has the system tags sync app, which adds a system tag ETag per file and folder (see [systemtags-sync.md](https://github.com/michael-markl/advanced-tags-for-nextcloud/blob/main/doc/systemtags-sync.md)). Local tags carry their kind in a prefix:
 
 | Local tag | Server side |
 | --- | --- |
