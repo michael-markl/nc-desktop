@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  - SPDX-FileCopyrightText: 2026 Tagscloud contributors
+  - SPDX-License-Identifier: GPL-2.0-or-later
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="#4242ff"/>
+  <path fill="#ffffff" fill-rule="evenodd"
+        d="M 420 272 H 760 A 48 48 0 0 1 808 320 V 704 A 48 48 0 0 1 760 752 H 420 A 48 48 0 0 1 386 738 L 230 546 A 52 52 0 0 1 230 478 L 386 286 A 48 48 0 0 1 420 272 Z
+           M 400 512 m -56 0 a 56 56 0 1 0 112 0 a 56 56 0 1 0 -112 0 Z"/>
+</svg>
