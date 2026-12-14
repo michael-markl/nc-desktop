@@ -28,7 +28,7 @@ namespace OCC::SystemTagsSync
 constexpr auto supportedApiVersion = 1;
 
 /// XML namespace of the app's WebDAV properties.
-constexpr auto namespaceUri = "https://github.com/michael-markl/personal-tags-for-nextcloud/ns/systemtags-sync";
+constexpr auto namespaceUri = "https://github.com/michael-markl/advanced-tags-for-nextcloud/ns/systemtags-sync";
 
 /// Whether the account's server runs a compatible, ready system tags sync app.
 OWNCLOUDSYNC_EXPORT bool isAvailable(const AccountPtr &account);
