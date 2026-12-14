@@ -141,7 +141,7 @@ private Q_SLOTS:
         const QByteArray testXml =
             "<?xml version='1.0' encoding='utf-8'?>"
             "<d:multistatus xmlns:d=\"DAV:\" xmlns:oc=\"http://owncloud.org/ns\" xmlns:nc=\"http://nextcloud.org/ns\""
-            " xmlns:st=\"https://github.com/michael-markl/personal-tags-for-nextcloud/ns/systemtags-sync\">"
+            " xmlns:st=\"https://github.com/michael-markl/advanced-tags-for-nextcloud/ns/systemtags-sync\">"
             "<d:response><d:href>/oc/remote.php/dav/files/admin/doc.txt</d:href><d:propstat><d:prop>"
             "<d:getetag>\"abc\"</d:getetag>"
             "<nc:system-tags>"
