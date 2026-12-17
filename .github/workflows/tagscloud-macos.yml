@@ -15,9 +15,13 @@ on:
   pull_request:
   # The daily upstream check starts it on the branches it pushes.
   workflow_dispatch:
+  # The release workflow runs this as part of every release.
+  workflow_call:
 
+# A called workflow takes the caller's github.workflow, so the prefix keeps this group apart from
+# the Linux workflow's when the release workflow calls both.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: tagscloud-macos-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:

@@ -13,9 +13,19 @@ on:
         description: Commit, branch or tag to build, for example a single commit of the patch series
         required: false
         default: ''
+  # The release workflow runs this as part of every release.
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit, branch or tag to build
+        required: false
+        type: string
+        default: ''
 
+# A called workflow takes the caller's github.workflow, so the prefix keeps this group apart from
+# the macOS workflow's when the release workflow calls both.
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.ref || github.ref }}
+  group: tagscloud-linux-${{ github.workflow }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 permissions:
