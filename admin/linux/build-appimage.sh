@@ -86,7 +86,8 @@ DESKTOP_FILE=$(ls /app/usr/share/applications/*.desktop)
 ICON_FILE=$(bash "${DESKTOP_CLIENT_ROOT}/admin/linux/resolve-appimage-icon.sh" "${DESKTOP_FILE}")
 OPENVFS_VFS_PLUGIN=$(ls /app/usr/lib64/*sync_vfs_openvfs.so)
 
-# Use linuxdeploy to deploy
+# Use linuxdeploy to deploy. The command-line client goes into the AppImage too, as
+# usr/bin/${EXECUTABLE_NAME}cmd, which AppRun starts for "<AppImage> cmd ...".
 export APPIMAGE_NAME=linuxdeploy-x86_64.AppImage
 wget -O ${APPIMAGE_NAME} --ca-directory=/etc/ssl/certs -c "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
 chmod a+x ${APPIMAGE_NAME}
@@ -95,7 +96,7 @@ rm ./${APPIMAGE_NAME}
 cp -r ./squashfs-root ./linuxdeploy-squashfs-root
 
 export LD_LIBRARY_PATH=${QT_BASE_DIR}/lib:${QT_BASE_DIR}/lib64:/app/usr/lib64:/app/usr/lib:/usr/local/lib/x86_64-linux-gnu:/usr/local/lib:/usr/local/lib64
-./linuxdeploy-squashfs-root/AppRun --desktop-file=${DESKTOP_FILE} --icon-file="${ICON_FILE}" --library=${OPENVFS_VFS_PLUGIN} --executable=usr/bin/${EXECUTABLE_NAME} --appdir=AppDir
+./linuxdeploy-squashfs-root/AppRun --desktop-file=${DESKTOP_FILE} --icon-file="${ICON_FILE}" --library=${OPENVFS_VFS_PLUGIN} --executable=usr/bin/${EXECUTABLE_NAME} --executable=usr/bin/${EXECUTABLE_NAME}cmd --appdir=AppDir
 
 mv AppDir/usr/lib/*sync_vfs_openvfs.so AppDir/usr/plugins
 mv /root/linux-gcc-x86_64/bin/openvfs  /root/linux-gcc-x86_64/bin/openvfs_stat AppDir/usr/bin
@@ -119,7 +120,7 @@ export QML_SOURCES_PATHS=${DESKTOP_CLIENT_ROOT}/src/gui
 	--library=/usr/lib64/libOpenGL.so.0 --library=/usr/lib64/libGLX.so.0 --library=/usr/lib64/libEGL.so.1 --library=/usr/lib64/libGLdispatch.so.0 --library=/usr/lib64/libdrm.so.2 --library=/usr/lib64/libgbm.so.1 \
 	--library=/root/linux-gcc-x86_64/lib/libuuid.so.1 --library=/root/linux-gcc-x86_64/lib/libgpg-error.so.0 --library=/root/linux-gcc-x86_64/lib/libz.so.1 --library=/root/linux-gcc-x86_64/lib/libpcre2-8.so.0 --library=/root/linux-gcc-x86_64/lib/libexpat.so.1 \
 	--library=/root/linux-gcc-x86_64/lib/libfreetype.so.6 --library=/root/linux-gcc-x86_64/lib/libglib-2.0.so.0 --library=/root/linux-gcc-x86_64/lib/libopenvfs.so \
-	--icon-file="${ICON_FILE}" --executable=usr/bin/${EXECUTABLE_NAME} --appdir=AppDir --output appimage
+	--icon-file="${ICON_FILE}" --executable=usr/bin/${EXECUTABLE_NAME} --executable=usr/bin/${EXECUTABLE_NAME}cmd --appdir=AppDir --output appimage
 
 # Workaround issue #103 and #7231
 export APPIMAGETOOL=appimagetool-x86_64.AppImage
@@ -133,6 +134,9 @@ rm -rf ./squashfs-root
 APPIMAGE=$(ls *.AppImage)
 ./"${APPIMAGE}" --appimage-extract
 rm ./"${APPIMAGE}"
+# linuxdeploy's AppRun only starts the client; ours also starts the command-line client.
+rm squashfs-root/AppRun
+sed "s/@EXECUTABLE_NAME@/${EXECUTABLE_NAME}/g" "${DESKTOP_CLIENT_ROOT}/admin/linux/AppRun.in" > squashfs-root/AppRun
 chmod -R a+rX '/app/squashfs-root'
 chmod a+rx '/app/squashfs-root/AppRun'
 LD_LIBRARY_PATH="$PWD/appimagetool-squashfs-root/usr/lib":$LD_LIBRARY_PATH PATH="$PWD/appimagetool-squashfs-root/usr/bin":$PATH appimagetool -n ./squashfs-root "${APPIMAGE}"
