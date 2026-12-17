@@ -3,7 +3,8 @@
 
 # Releases Tagscloud from the stable branch: builds the Linux AppImage and the macOS disk image
 # with the given version, checks both, writes the update feeds, then creates the tag and the
-# GitHub release and publishes the feeds on GitHub Pages.
+# GitHub release and publishes the feeds on GitHub Pages. It also runs the Linux and macOS CI on
+# the commit itself, so it can start right after a merge; the release is only created when CI passes.
 #
 # A release X.Y.Z-tagscloud.N is built with build number N: the updater compares versions as
 # X.Y.Z.BUILD, so it finds a newer release of the same upstream version.
@@ -35,7 +36,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
     outputs:
       version: ${{ steps.check.outputs.version }}
       suffix: ${{ steps.check.outputs.suffix }}
@@ -45,11 +45,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
-      - name: Check the version and that CI has passed
+      - name: Check the version
         id: check
         env:
           VERSION: ${{ inputs.version }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
@@ -71,17 +70,28 @@ jobs:
             fail "The tag v$VERSION exists already."
           fi
 
-          for workflow in tagscloud.yml tagscloud-macos.yml; do
-            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.total_count')
-            [ "$passed" -gt 0 ] || fail "$workflow has not passed for $GITHUB_SHA. Wait for CI, or rerun it, then release."
-          done
-
           {
             echo "version=$VERSION"
             echo "suffix=$suffix"
             echo "build=$build"
             echo "upstream=$upstream"
           } >> "$GITHUB_OUTPUT"
+
+  # The release runs CI itself on its commit, next to its own builds; nothing is published unless
+  # both CI workflows pass.
+  ci-linux:
+    name: CI on Linux
+    needs: prepare
+    uses: ./.github/workflows/tagscloud.yml
+    permissions:
+      contents: read
+
+  ci-macos:
+    name: CI on macOS
+    needs: prepare
+    uses: ./.github/workflows/tagscloud-macos.yml
+    permissions:
+      contents: read
 
   appimage:
     name: Linux AppImage
@@ -309,7 +319,7 @@ jobs:
 
   release:
     name: Create the release
-    needs: [prepare, appimage, appimage-smoke-test, macos, update-feed]
+    needs: [prepare, ci-linux, ci-macos, appimage, appimage-smoke-test, macos, update-feed]
     if: ${{ !inputs.dry-run }}
     runs-on: ubuntu-latest
     permissions:
