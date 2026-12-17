@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Tagscloud contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Entry point of the AppImage. It starts the client, or with "cmd" as the first argument the
+# command-line client: "./Tagscloud.AppImage cmd [options] <source_dir> <server_url>".
+here=$(dirname "$(readlink -f "$0")")
+if [ "${1-}" = cmd ]; then
+    shift
+    exec "$here/usr/bin/@EXECUTABLE_NAME@cmd" "$@"
+fi
+exec "$here/usr/bin/@EXECUTABLE_NAME@" "$@"

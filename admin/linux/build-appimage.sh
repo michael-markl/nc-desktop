@@ -86,8 +86,8 @@ DESKTOP_FILE=$(ls /app/usr/share/applications/*.desktop)
 ICON_FILE=$(bash "${DESKTOP_CLIENT_ROOT}/admin/linux/resolve-appimage-icon.sh" "${DESKTOP_FILE}")
 OPENVFS_VFS_PLUGIN=$(ls /app/usr/lib64/*sync_vfs_openvfs.so)
 
-# Use linuxdeploy to deploy. The command-line client goes into the AppImage too, as usr/bin/${EXECUTABLE_NAME}cmd:
-# run it from the extracted AppImage (--appimage-extract).
+# Use linuxdeploy to deploy. The command-line client goes into the AppImage too, as
+# usr/bin/${EXECUTABLE_NAME}cmd, which AppRun starts for "<AppImage> cmd ...".
 export APPIMAGE_NAME=linuxdeploy-x86_64.AppImage
 wget -O ${APPIMAGE_NAME} --ca-directory=/etc/ssl/certs -c "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
 chmod a+x ${APPIMAGE_NAME}
@@ -134,6 +134,9 @@ rm -rf ./squashfs-root
 APPIMAGE=$(ls *.AppImage)
 ./"${APPIMAGE}" --appimage-extract
 rm ./"${APPIMAGE}"
+# linuxdeploy's AppRun only starts the client; ours also starts the command-line client.
+rm squashfs-root/AppRun
+sed "s/@EXECUTABLE_NAME@/${EXECUTABLE_NAME}/g" "${DESKTOP_CLIENT_ROOT}/admin/linux/AppRun.in" > squashfs-root/AppRun
 chmod -R a+rX '/app/squashfs-root'
 chmod a+rx '/app/squashfs-root/AppRun'
 LD_LIBRARY_PATH="$PWD/appimagetool-squashfs-root/usr/lib":$LD_LIBRARY_PATH PATH="$PWD/appimagetool-squashfs-root/usr/bin":$PATH appimagetool -n ./squashfs-root "${APPIMAGE}"

@@ -46,19 +46,16 @@ runs:
         xvfb-run -a -s "-screen 0 1280x800x24" bash smoke.sh "$(realpath "$APPIMAGE")"
         # Job logs are readable where artifact downloads are not, so the screenshot also goes to the log.
         echo "SCREENSHOT-BEGIN"; base64 -w0 screenshot.png; echo; echo "SCREENSHOT-END"
-    - name: Run the command-line client from the extracted AppImage
+    - name: Run the command-line client through the AppImage
       shell: bash
       env:
         APPIMAGE: ${{ inputs.appimage }}
         EXPECTED_VERSION: ${{ inputs.expected-version }}
+        APPIMAGE_EXTRACT_AND_RUN: 1
       run: |
-        appimage=$(realpath "$APPIMAGE")
-        dir=$(mktemp -d)
-        (cd "$dir" && "$appimage" --appimage-extract > /dev/null)
-        "$dir/squashfs-root/usr/bin/tagscloudcmd" --version | tee cmd-version.txt
+        "$(realpath "$APPIMAGE")" cmd --version | tee cmd-version.txt
         grep -q "Tagscloud" cmd-version.txt
         if [ -n "$EXPECTED_VERSION" ]; then grep -qF "$EXPECTED_VERSION" cmd-version.txt; fi
-        rm -rf "$dir"
     - name: Upload screenshot
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -21,7 +21,7 @@ Both server apps live in [advanced-tags-for-nextcloud](https://github.com/michae
 
 Get the latest version from the [releases page](https://github.com/michael-markl/tagscloud-desktop/releases):
 
-- **Linux:** `Tagscloud-<version>-x86_64.AppImage`. Make it executable, then start it. It also holds the command-line client: after `./Tagscloud-<version>-x86_64.AppImage --appimage-extract`, run `squashfs-root/usr/bin/tagscloudcmd`.
+- **Linux:** `Tagscloud-<version>-x86_64.AppImage`. Make it executable, then start it. It also holds the command-line client `tagscloudcmd`: run `./Tagscloud-<version>-x86_64.AppImage cmd --help`.
 - **macOS on Apple silicon:** `Tagscloud-<version>.dmg`. Drag Tagscloud to Applications. The app is not notarized: on its first start, open it with right-click → Open, or allow it under System Settings → Privacy & Security.
 
 There is no Windows version: Windows has no local tags that the client could synchronize.
